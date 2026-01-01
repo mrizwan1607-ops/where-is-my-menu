@@ -1,14 +1,42 @@
 {
-	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "where-is-my-menu",
-	"main": "./workers/app.ts",
-	"compatibility_date": "2025-10-08",
-	"compatibility_flags": ["nodejs_compat"],
-	"observability": {
-		"enabled": true
-	},
-	"upload_source_maps": true,
-	"vars": {
-		"VALUE_FROM_CLOUDFLARE": "Hello from Cloudflare"
-	}
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "where-is-my-menu",
+  "main": "./workers/app.ts",
+  "compatibility_date": "2025-10-08",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "upload_source_maps": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "signage-db",
+      "database_id": "f24c301b-2548-4de2-9643-bbeb0a0332ad"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "bucket_name": "signage-media",
+      "binding": "MEDIA_BUCKET"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PAIRING",
+        "class_name": "PairingDO"
+      },
+      {
+        "name": "SCREEN_CONNECTION",
+        "class_name": "ScreenConnectionDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["PairingDO", "ScreenConnectionDO"]
+    }
+  ]
 }

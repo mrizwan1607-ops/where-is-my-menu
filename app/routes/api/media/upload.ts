@@ -1,0 +1,69 @@
+import type { Route } from "./+types/upload";
+import { createMedia } from "~/lib/db";
+import {
+  validateFile,
+  getMediaType,
+  uploadToR2,
+  generateObjectKey,
+} from "~/lib/r2";
+
+export async function action({ request, context }: Route.ActionArgs) {
+  if (request.method !== "POST") {
+    return Response.json({ error: "Method not allowed" }, { status: 405 });
+  }
+
+  const formData = await request.formData();
+  const file = formData.get("file") as File | null;
+
+  if (!file) {
+    return Response.json({ error: "No file provided" }, { status: 400 });
+  }
+
+  // Validate file
+  const validation = validateFile({ size: file.size, type: file.type });
+  if (!validation.valid) {
+    return Response.json({ error: validation.error }, { status: 400 });
+  }
+
+  const mediaType = getMediaType(file.type);
+  if (!mediaType) {
+    return Response.json({ error: "Invalid file type" }, { status: 400 });
+  }
+
+  // Generate unique key and upload to R2
+  const objectKey = generateObjectKey(file.name);
+  const bucket = context.cloudflare.env.MEDIA_BUCKET;
+
+  try {
+    await uploadToR2(bucket, objectKey, await file.arrayBuffer(), file.type);
+  } catch (error) {
+    console.error("R2 upload error:", error);
+    return Response.json({ error: "Failed to upload file" }, { status: 500 });
+  }
+
+  // Create database record
+  const db = context.cloudflare.env.DB;
+  const mediaId = crypto.randomUUID();
+
+  try {
+    const media = await createMedia(db, {
+      id: mediaId,
+      r2_object_key: objectKey,
+      filename: file.name,
+      type: mediaType,
+      size_bytes: file.size,
+    });
+
+    return Response.json({ media }, { status: 201 });
+  } catch (error) {
+    console.error("Database error:", error);
+    // Try to clean up the uploaded file
+    try {
+      await bucket.delete(objectKey);
+    } catch {}
+    return Response.json(
+      { error: "Failed to create media record" },
+      { status: 500 }
+    );
+  }
+}
