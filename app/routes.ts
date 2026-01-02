@@ -10,6 +10,10 @@ export default [
   // Landing page redirects to CMS
   index("routes/_index.tsx"),
 
+  // Auth routes
+  route("login", "routes/login.tsx"),
+  route("register", "routes/register.tsx"),
+
   // CMS routes
   layout("routes/cms/_layout.tsx", [
     route("cms", "routes/cms/dashboard.tsx"),
@@ -28,6 +32,12 @@ export default [
 
   // API routes
   ...prefix("api", [
+    // Auth
+    route("auth/register", "routes/api/auth/register.ts"),
+    route("auth/login", "routes/api/auth/login.ts"),
+    route("auth/logout", "routes/api/auth/logout.ts"),
+    route("auth/me", "routes/api/auth/me.ts"),
+
     // Media
     route("media", "routes/api/media/list.ts"),
     route("media/upload", "routes/api/media/upload.ts"),

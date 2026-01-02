@@ -7,6 +7,9 @@
   "observability": {
     "enabled": true
   },
+  "vars": {
+    "JWT_SECRET": "dev-secret-change-in-production-d41d8cd98f00b204e9800998ecf8427e"
+  },
   "upload_source_maps": true,
   "d1_databases": [
     {

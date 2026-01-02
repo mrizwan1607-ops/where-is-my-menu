@@ -1,33 +1,53 @@
 import type { Route } from "./+types/$id";
+import { requireAuth } from "~/lib/auth";
 import {
   getScreen,
   updateScreen,
   deleteScreen,
   getPlaylistWithItems,
 } from "~/lib/db";
-import { getMediaUrl } from "~/lib/r2";
-import type { PlayerPlaylist } from "~/types";
 
-export async function loader({ params, context }: Route.LoaderArgs) {
-  const { id } = params;
-  if (!id) {
-    return Response.json({ error: "Screen ID required" }, { status: 400 });
+export async function loader({ params, request, context }: Route.LoaderArgs) {
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
+    return Response.json(
+      { error: "Server configuration error" },
+      { status: 500 }
+    );
   }
 
-  const db = context.cloudflare.env.DB;
-  const screen = await getScreen(db, id);
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    const db = context.cloudflare.env.DB;
+    const screen = await getScreen(db, params.id, user.tenantId);
 
-  if (!screen) {
-    return Response.json({ error: "Screen not found" }, { status: 404 });
+    if (!screen) {
+      return Response.json({ error: "Screen not found" }, { status: 404 });
+    }
+
+    return Response.json({ screen });
+  } catch (error) {
+    if (error instanceof Response) return error;
+    return Response.json({ error: "Failed to fetch screen" }, { status: 500 });
   }
-
-  return Response.json({ screen });
 }
 
-export async function action({ request, params, context }: Route.ActionArgs) {
-  const { id } = params;
-  if (!id) {
-    return Response.json({ error: "Screen ID required" }, { status: 400 });
+export async function action({ params, request, context }: Route.ActionArgs) {
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
+    return Response.json(
+      { error: "Server configuration error" },
+      { status: 500 }
+    );
+  }
+
+  let tenantId: string;
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    tenantId = user.tenantId;
+  } catch (error) {
+    if (error instanceof Response) return error;
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const db = context.cloudflare.env.DB;
@@ -38,96 +58,75 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       assigned_playlist_id?: string | null;
     };
 
-    const updates: { name?: string; assigned_playlist_id?: string | null } = {};
+    const screen = await updateScreen(db, params.id, tenantId, {
+      name: body.name,
+      assigned_playlist_id: body.assigned_playlist_id,
+    });
 
-    if (body.name !== undefined) {
-      if (typeof body.name !== "string" || body.name.trim().length === 0) {
-        return Response.json(
-          { error: "Screen name cannot be empty" },
-          { status: 400 }
-        );
-      }
-      updates.name = body.name.trim();
+    if (!screen) {
+      return Response.json({ error: "Screen not found" }, { status: 404 });
     }
 
+    // Notify screen about update
     if (body.assigned_playlist_id !== undefined) {
-      updates.assigned_playlist_id = body.assigned_playlist_id;
-    }
+      try {
+        const screenDoId = context.cloudflare.env.SCREEN_CONNECTION.idFromName(
+          params.id
+        );
+        const screenDo =
+          context.cloudflare.env.SCREEN_CONNECTION.get(screenDoId);
 
-    try {
-      const screen = await updateScreen(db, id, updates);
-      if (!screen) {
-        return Response.json({ error: "Screen not found" }, { status: 404 });
-      }
-
-      // If playlist assignment changed, notify the screen
-      if (body.assigned_playlist_id !== undefined) {
-        const doId = context.cloudflare.env.SCREEN_CONNECTION.idFromName(id);
-        const stub = context.cloudflare.env.SCREEN_CONNECTION.get(doId);
-
-        if (body.assigned_playlist_id === null) {
-          // Screen unassigned
-          await stub.fetch(
-            new Request("http://internal/broadcast", {
+        if (body.assigned_playlist_id) {
+          const playlist = await getPlaylistWithItems(
+            db,
+            body.assigned_playlist_id,
+            tenantId
+          );
+          await screenDo.fetch(
+            new Request("http://internal/notify", {
+              method: "POST",
+              body: JSON.stringify({
+                type: "playlist_updated",
+                playlist: playlist
+                  ? {
+                      playlistId: playlist.id,
+                      playlistName: playlist.name,
+                      items: playlist.items.map((item) => ({
+                        id: item.id,
+                        mediaId: item.media_id,
+                        type: item.media.type,
+                        url: `/api/media/file/${item.media.r2_object_key}`,
+                        duration_seconds: item.duration_seconds,
+                        position: item.position,
+                      })),
+                      updatedAt: playlist.updated_at,
+                    }
+                  : null,
+              }),
+            })
+          );
+        } else {
+          await screenDo.fetch(
+            new Request("http://internal/notify", {
               method: "POST",
               body: JSON.stringify({ type: "screen_unassigned" }),
             })
           );
-        } else {
-          // New playlist assigned
-          const playlist = await getPlaylistWithItems(
-            db,
-            body.assigned_playlist_id
-          );
-          if (playlist) {
-            const playerPlaylist: PlayerPlaylist = {
-              playlistId: playlist.id,
-              playlistName: playlist.name,
-              items: playlist.items.map((item) => ({
-                id: item.id,
-                mediaId: item.media_id,
-                type: item.media.type,
-                url: getMediaUrl(item.media.r2_object_key),
-                duration_seconds: item.duration_seconds,
-                position: item.position,
-              })),
-              updatedAt: playlist.updated_at,
-            };
-
-            await stub.fetch(
-              new Request("http://internal/broadcast", {
-                method: "POST",
-                body: JSON.stringify({
-                  type: "playlist_updated",
-                  playlist: playerPlaylist,
-                }),
-              })
-            );
-          }
         }
+      } catch (error) {
+        console.error(`Failed to notify screen ${params.id}:`, error);
       }
-
-      return Response.json({ screen });
-    } catch (error) {
-      console.error("Database error:", error);
-      return Response.json(
-        { error: "Failed to update screen" },
-        { status: 500 }
-      );
     }
+
+    return Response.json({ screen });
   }
 
   if (request.method === "DELETE") {
-    try {
-      await deleteScreen(db, id);
-      return Response.json({ success: true });
-    } catch (error) {
-      console.error("Database error:", error);
-      return Response.json(
-        { error: "Failed to delete screen" },
-        { status: 500 }
-      );
+    const deleted = await deleteScreen(db, params.id, tenantId);
+    if (!deleted) {
+      return Response.json({ error: "Screen not found" }, { status: 404 });
     }
+    return Response.json({ success: true });
   }
 
   return Response.json({ error: "Method not allowed" }, { status: 405 });

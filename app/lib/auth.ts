@@ -1,0 +1,287 @@
+import type { JWTPayload, AuthContext } from "~/types";
+
+// ==================== Password Hashing ====================
+
+const PBKDF2_ITERATIONS = 100000;
+const SALT_LENGTH = 16;
+const KEY_LENGTH = 32;
+
+/**
+ * Hash a password using PBKDF2 with a random salt
+ */
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(SALT_LENGTH));
+  const encoder = new TextEncoder();
+  const passwordKey = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+
+  const hash = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt,
+      iterations: PBKDF2_ITERATIONS,
+      hash: "SHA-256",
+    },
+    passwordKey,
+    KEY_LENGTH * 8
+  );
+
+  // Combine salt and hash, encode as base64
+  const combined = new Uint8Array(SALT_LENGTH + KEY_LENGTH);
+  combined.set(salt, 0);
+  combined.set(new Uint8Array(hash), SALT_LENGTH);
+
+  return btoa(String.fromCharCode(...combined));
+}
+
+/**
+ * Verify a password against a stored hash
+ */
+export async function verifyPassword(
+  password: string,
+  storedHash: string
+): Promise<boolean> {
+  try {
+    const combined = Uint8Array.from(atob(storedHash), (c) => c.charCodeAt(0));
+    const salt = combined.slice(0, SALT_LENGTH);
+    const originalHash = combined.slice(SALT_LENGTH);
+
+    const encoder = new TextEncoder();
+    const passwordKey = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(password),
+      "PBKDF2",
+      false,
+      ["deriveBits"]
+    );
+
+    const hash = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt,
+        iterations: PBKDF2_ITERATIONS,
+        hash: "SHA-256",
+      },
+      passwordKey,
+      KEY_LENGTH * 8
+    );
+
+    const newHash = new Uint8Array(hash);
+
+    // Constant-time comparison
+    if (newHash.length !== originalHash.length) return false;
+    let result = 0;
+    for (let i = 0; i < newHash.length; i++) {
+      result |= newHash[i] ^ originalHash[i];
+    }
+    return result === 0;
+  } catch {
+    return false;
+  }
+}
+
+// ==================== JWT Functions ====================
+
+const JWT_EXPIRY_HOURS = 24;
+
+/**
+ * Base64URL encode
+ */
+function base64UrlEncode(data: Uint8Array | string): string {
+  const str = typeof data === "string" ? data : String.fromCharCode(...data);
+  return btoa(str).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
+ * Base64URL decode
+ */
+function base64UrlDecode(str: string): string {
+  const padded = str + "=".repeat((4 - (str.length % 4)) % 4);
+  const base64 = padded.replace(/-/g, "+").replace(/_/g, "/");
+  return atob(base64);
+}
+
+/**
+ * Sign a JWT payload
+ */
+export async function signJWT(
+  payload: Omit<JWTPayload, "iat" | "exp">,
+  secret: string
+): Promise<string> {
+  const header = { alg: "HS256", typ: "JWT" };
+  const now = Math.floor(Date.now() / 1000);
+
+  const fullPayload: JWTPayload = {
+    ...payload,
+    iat: now,
+    exp: now + JWT_EXPIRY_HOURS * 60 * 60,
+  };
+
+  const encoder = new TextEncoder();
+  const headerEncoded = base64UrlEncode(JSON.stringify(header));
+  const payloadEncoded = base64UrlEncode(JSON.stringify(fullPayload));
+  const data = `${headerEncoded}.${payloadEncoded}`;
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(data));
+  const signatureEncoded = base64UrlEncode(new Uint8Array(signature));
+
+  return `${data}.${signatureEncoded}`;
+}
+
+/**
+ * Verify and decode a JWT
+ */
+export async function verifyJWT(
+  token: string,
+  secret: string
+): Promise<JWTPayload | null> {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+
+    const [headerEncoded, payloadEncoded, signatureEncoded] = parts;
+    const data = `${headerEncoded}.${payloadEncoded}`;
+
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+
+    // Decode signature
+    const signatureStr = base64UrlDecode(signatureEncoded);
+    const signature = Uint8Array.from(signatureStr, (c) => c.charCodeAt(0));
+
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      signature,
+      encoder.encode(data)
+    );
+    if (!valid) return null;
+
+    // Decode payload
+    const payload = JSON.parse(base64UrlDecode(payloadEncoded)) as JWTPayload;
+
+    // Check expiration
+    if (payload.exp < Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+// ==================== Cookie Helpers ====================
+
+const COOKIE_NAME = "auth_token";
+const COOKIE_MAX_AGE = JWT_EXPIRY_HOURS * 60 * 60;
+
+/**
+ * Set the auth cookie on a response
+ */
+export function setAuthCookie(token: string): string {
+  const secure = true; // Always secure in production
+  return `${COOKIE_NAME}=${token}; Path=/; HttpOnly; Secure=${secure}; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}`;
+}
+
+/**
+ * Create a cookie string that clears the auth cookie
+ */
+export function clearAuthCookie(): string {
+  return `${COOKIE_NAME}=; Path=/; HttpOnly; Max-Age=0`;
+}
+
+/**
+ * Extract auth token from request cookies
+ */
+export function getAuthCookie(request: Request): string | null {
+  const cookies = request.headers.get("Cookie");
+  if (!cookies) return null;
+
+  const match = cookies.match(new RegExp(`${COOKIE_NAME}=([^;]+)`));
+  return match ? match[1] : null;
+}
+
+// ==================== Auth Middleware ====================
+
+/**
+ * Require authentication for a request
+ * Returns user context if valid, throws Response if not
+ */
+export async function requireAuth(
+  request: Request,
+  jwtSecret: string
+): Promise<AuthContext> {
+  const token = getAuthCookie(request);
+
+  if (!token) {
+    throw new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  const payload = await verifyJWT(token, jwtSecret);
+
+  if (!payload) {
+    throw new Response(JSON.stringify({ error: "Invalid or expired token" }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  return {
+    user: {
+      id: payload.sub,
+      email: payload.email,
+      name: payload.name,
+      tenantId: payload.tenantId,
+      role: payload.role,
+    },
+  };
+}
+
+/**
+ * Optional authentication - returns null if not authenticated
+ */
+export async function optionalAuth(
+  request: Request,
+  jwtSecret: string
+): Promise<AuthContext | null> {
+  try {
+    return await requireAuth(request, jwtSecret);
+  } catch {
+    return null;
+  }
+}
+
+// ==================== ID Generation ====================
+
+/**
+ * Generate a random ID
+ */
+export function generateId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}

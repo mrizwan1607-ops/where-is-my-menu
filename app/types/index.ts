@@ -1,7 +1,48 @@
 // Database types matching D1 schema
 
+// === Auth & Multi-tenancy ===
+
+export interface Tenant {
+  id: string;
+  name: string;
+  created_at: string;
+}
+
+export interface User {
+  id: string;
+  tenant_id: string;
+  email: string;
+  password_hash: string;
+  name: string;
+  role: "owner" | "admin" | "member";
+  created_at: string;
+}
+
+export interface JWTPayload {
+  sub: string; // User ID
+  email: string; // User email
+  name: string; // User display name
+  tenantId: string; // Tenant ID for data scoping
+  role: string; // User role (owner/admin/member)
+  iat: number; // Issued at
+  exp: number; // Expiration
+}
+
+export interface AuthContext {
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    tenantId: string;
+    role: string;
+  };
+}
+
+// === Core entities ===
+
 export interface Screen {
   id: string;
+  tenant_id: string;
   name: string;
   assigned_playlist_id: string | null;
   last_ping: string | null;
@@ -11,6 +52,7 @@ export interface Screen {
 
 export interface Playlist {
   id: string;
+  tenant_id: string;
   name: string;
   created_at: string;
   updated_at: string;
@@ -26,6 +68,7 @@ export interface PlaylistItem {
 
 export interface Media {
   id: string;
+  tenant_id: string;
   r2_object_key: string;
   filename: string;
   type: "image" | "video";
@@ -51,6 +94,7 @@ export interface MediaWithUrl extends Media {
 
 export interface PairingCode {
   code: string;
+  tenantId: string;
   createdAt: number;
   expiresAt: number;
 }

@@ -1,40 +1,47 @@
 import type { Route } from "./+types/$id.delete";
+import { requireAuth } from "~/lib/auth";
 import { getMedia, deleteMedia } from "~/lib/db";
 import { deleteFromR2 } from "~/lib/r2";
 
-export async function action({ request, params, context }: Route.ActionArgs) {
+export async function action({ params, request, context }: Route.ActionArgs) {
   if (request.method !== "DELETE") {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
   }
 
-  const { id } = params;
-  if (!id) {
-    return Response.json({ error: "Media ID required" }, { status: 400 });
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
+    return Response.json(
+      { error: "Server configuration error" },
+      { status: 500 }
+    );
+  }
+
+  let tenantId: string;
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    tenantId = user.tenantId;
+  } catch (error) {
+    if (error instanceof Response) return error;
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const db = context.cloudflare.env.DB;
-  const bucket = context.cloudflare.env.MEDIA_BUCKET;
+  const media = await getMedia(db, params.id, tenantId);
 
-  // Get media record
-  const media = await getMedia(db, id);
   if (!media) {
     return Response.json({ error: "Media not found" }, { status: 404 });
   }
 
+  // Delete from R2
+  const bucket = context.cloudflare.env.MEDIA_BUCKET;
   try {
-    // Delete from R2
     await deleteFromR2(bucket, media.r2_object_key);
   } catch (error) {
     console.error("R2 delete error:", error);
-    // Continue with database deletion even if R2 fails
   }
 
-  try {
-    // Delete from database
-    await deleteMedia(db, id);
-    return Response.json({ success: true });
-  } catch (error) {
-    console.error("Database error:", error);
-    return Response.json({ error: "Failed to delete media" }, { status: 500 });
-  }
+  // Delete from database
+  await deleteMedia(db, params.id, tenantId);
+
+  return Response.json({ success: true });
 }

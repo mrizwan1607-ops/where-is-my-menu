@@ -5,30 +5,67 @@ import type {
   Screen,
   PlaylistWithItems,
   PlaylistItemWithMedia,
+  User,
+  Tenant,
 } from "../types";
 
 /**
- * Database utility functions for D1
+ * Database utility functions for D1 with tenant scoping
  */
 
-export async function getDb(env: Env): Promise<D1Database> {
-  return env.DB;
+// --- Tenants ---
+
+export async function getTenant(
+  db: D1Database,
+  id: string
+): Promise<Tenant | null> {
+  return db
+    .prepare("SELECT * FROM tenants WHERE id = ?")
+    .bind(id)
+    .first<Tenant>();
 }
 
-// --- Media ---
+// --- Users ---
 
-export async function listMedia(db: D1Database): Promise<Media[]> {
+export async function getUserByEmail(
+  db: D1Database,
+  email: string
+): Promise<User | null> {
+  return db
+    .prepare("SELECT * FROM users WHERE email = ?")
+    .bind(email.toLowerCase())
+    .first<User>();
+}
+
+export async function getUserById(
+  db: D1Database,
+  id: string
+): Promise<User | null> {
+  return db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first<User>();
+}
+
+// --- Media (Tenant-Scoped) ---
+
+export async function listMedia(
+  db: D1Database,
+  tenantId: string
+): Promise<Media[]> {
   const result = await db
-    .prepare("SELECT * FROM media ORDER BY created_at DESC")
+    .prepare("SELECT * FROM media WHERE tenant_id = ? ORDER BY created_at DESC")
+    .bind(tenantId)
     .all<Media>();
   return result.results;
 }
 
 export async function getMedia(
   db: D1Database,
-  id: string
+  id: string,
+  tenantId: string
 ): Promise<Media | null> {
-  return db.prepare("SELECT * FROM media WHERE id = ?").bind(id).first<Media>();
+  return db
+    .prepare("SELECT * FROM media WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .first<Media>();
 }
 
 export async function createMedia(
@@ -37,10 +74,11 @@ export async function createMedia(
 ): Promise<Media> {
   await db
     .prepare(
-      "INSERT INTO media (id, r2_object_key, filename, type, size_bytes) VALUES (?, ?, ?, ?, ?)"
+      "INSERT INTO media (id, tenant_id, r2_object_key, filename, type, size_bytes) VALUES (?, ?, ?, ?, ?, ?)"
     )
     .bind(
       media.id,
+      media.tenant_id,
       media.r2_object_key,
       media.filename,
       media.type,
@@ -48,43 +86,68 @@ export async function createMedia(
     )
     .run();
 
-  return getMedia(db, media.id) as Promise<Media>;
+  return db
+    .prepare("SELECT * FROM media WHERE id = ?")
+    .bind(media.id)
+    .first<Media>() as Promise<Media>;
 }
 
-export async function deleteMedia(db: D1Database, id: string): Promise<void> {
-  await db.prepare("DELETE FROM media WHERE id = ?").bind(id).run();
-}
-
-// --- Playlists ---
-
-export async function listPlaylists(db: D1Database): Promise<Playlist[]> {
+export async function deleteMedia(
+  db: D1Database,
+  id: string,
+  tenantId: string
+): Promise<boolean> {
   const result = await db
-    .prepare("SELECT * FROM playlists ORDER BY created_at DESC")
+    .prepare("DELETE FROM media WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .run();
+  return result.meta.changes > 0;
+}
+
+// --- Playlists (Tenant-Scoped) ---
+
+export async function listPlaylists(
+  db: D1Database,
+  tenantId: string
+): Promise<Playlist[]> {
+  const result = await db
+    .prepare(
+      "SELECT * FROM playlists WHERE tenant_id = ? ORDER BY created_at DESC"
+    )
+    .bind(tenantId)
     .all<Playlist>();
   return result.results;
 }
 
 export async function getPlaylist(
   db: D1Database,
-  id: string
+  id: string,
+  tenantId: string
 ): Promise<Playlist | null> {
   return db
-    .prepare("SELECT * FROM playlists WHERE id = ?")
-    .bind(id)
+    .prepare("SELECT * FROM playlists WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
     .first<Playlist>();
 }
 
 export async function getPlaylistWithItems(
   db: D1Database,
-  id: string
+  id: string,
+  tenantId?: string
 ): Promise<PlaylistWithItems | null> {
-  const playlist = await getPlaylist(db, id);
+  const playlist = tenantId
+    ? await getPlaylist(db, id, tenantId)
+    : await db
+        .prepare("SELECT * FROM playlists WHERE id = ?")
+        .bind(id)
+        .first<Playlist>();
+
   if (!playlist) return null;
 
   const itemsResult = await db
     .prepare(
       `
-    SELECT pi.*, m.id as media_id, m.r2_object_key, m.filename, m.type, m.size_bytes, m.created_at as media_created_at
+    SELECT pi.*, m.id as media_id, m.r2_object_key, m.filename, m.type, m.size_bytes, m.created_at as media_created_at, m.tenant_id as media_tenant_id
     FROM playlist_items pi
     JOIN media m ON pi.media_id = m.id
     WHERE pi.playlist_id = ?
@@ -103,6 +166,7 @@ export async function getPlaylistWithItems(
       position: row.position as number,
       media: {
         id: row.media_id as string,
+        tenant_id: row.media_tenant_id as string,
         r2_object_key: row.r2_object_key as string,
         filename: row.filename as string,
         type: row.type as "image" | "video",
@@ -117,34 +181,43 @@ export async function getPlaylistWithItems(
 
 export async function createPlaylist(
   db: D1Database,
-  playlist: Pick<Playlist, "id" | "name">
+  playlist: Pick<Playlist, "id" | "name" | "tenant_id">
 ): Promise<Playlist> {
   await db
-    .prepare("INSERT INTO playlists (id, name) VALUES (?, ?)")
-    .bind(playlist.id, playlist.name)
+    .prepare("INSERT INTO playlists (id, tenant_id, name) VALUES (?, ?, ?)")
+    .bind(playlist.id, playlist.tenant_id, playlist.name)
     .run();
-  return getPlaylist(db, playlist.id) as Promise<Playlist>;
+  return db
+    .prepare("SELECT * FROM playlists WHERE id = ?")
+    .bind(playlist.id)
+    .first<Playlist>() as Promise<Playlist>;
 }
 
 export async function updatePlaylist(
   db: D1Database,
   id: string,
+  tenantId: string,
   name: string
 ): Promise<Playlist | null> {
   await db
     .prepare(
-      "UPDATE playlists SET name = ?, updated_at = datetime('now') WHERE id = ?"
+      "UPDATE playlists SET name = ?, updated_at = datetime('now') WHERE id = ? AND tenant_id = ?"
     )
-    .bind(name, id)
+    .bind(name, id, tenantId)
     .run();
-  return getPlaylist(db, id);
+  return getPlaylist(db, id, tenantId);
 }
 
 export async function deletePlaylist(
   db: D1Database,
-  id: string
-): Promise<void> {
-  await db.prepare("DELETE FROM playlists WHERE id = ?").bind(id).run();
+  id: string,
+  tenantId: string
+): Promise<boolean> {
+  const result = await db
+    .prepare("DELETE FROM playlists WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .run();
+  return result.meta.changes > 0;
 }
 
 // --- Playlist Items ---
@@ -183,19 +256,32 @@ export async function updatePlaylistItems(
     .run();
 }
 
-// --- Screens ---
+// --- Screens (Tenant-Scoped) ---
 
-export async function listScreens(db: D1Database): Promise<Screen[]> {
+export async function listScreens(
+  db: D1Database,
+  tenantId: string
+): Promise<Screen[]> {
   const result = await db
-    .prepare("SELECT * FROM screens ORDER BY created_at DESC")
+    .prepare(
+      "SELECT * FROM screens WHERE tenant_id = ? ORDER BY created_at DESC"
+    )
+    .bind(tenantId)
     .all<Screen>();
   return result.results;
 }
 
 export async function getScreen(
   db: D1Database,
-  id: string
+  id: string,
+  tenantId?: string
 ): Promise<Screen | null> {
+  if (tenantId) {
+    return db
+      .prepare("SELECT * FROM screens WHERE id = ? AND tenant_id = ?")
+      .bind(id, tenantId)
+      .first<Screen>();
+  }
   return db
     .prepare("SELECT * FROM screens WHERE id = ?")
     .bind(id)
@@ -204,18 +290,22 @@ export async function getScreen(
 
 export async function createScreen(
   db: D1Database,
-  screen: Pick<Screen, "id" | "name">
+  screen: Pick<Screen, "id" | "name" | "tenant_id">
 ): Promise<Screen> {
   await db
-    .prepare("INSERT INTO screens (id, name) VALUES (?, ?)")
-    .bind(screen.id, screen.name)
+    .prepare("INSERT INTO screens (id, tenant_id, name) VALUES (?, ?, ?)")
+    .bind(screen.id, screen.tenant_id, screen.name)
     .run();
-  return getScreen(db, screen.id) as Promise<Screen>;
+  return db
+    .prepare("SELECT * FROM screens WHERE id = ?")
+    .bind(screen.id)
+    .first<Screen>() as Promise<Screen>;
 }
 
 export async function updateScreen(
   db: D1Database,
   id: string,
+  tenantId: string,
   updates: Partial<
     Pick<Screen, "name" | "assigned_playlist_id" | "status" | "last_ping">
   >
@@ -240,18 +330,28 @@ export async function updateScreen(
     values.push(updates.last_ping);
   }
 
-  if (fields.length === 0) return getScreen(db, id);
+  if (fields.length === 0) return getScreen(db, id, tenantId);
 
-  values.push(id);
+  values.push(id, tenantId);
   await db
-    .prepare(`UPDATE screens SET ${fields.join(", ")} WHERE id = ?`)
+    .prepare(
+      `UPDATE screens SET ${fields.join(", ")} WHERE id = ? AND tenant_id = ?`
+    )
     .bind(...values)
     .run();
-  return getScreen(db, id);
+  return getScreen(db, id, tenantId);
 }
 
-export async function deleteScreen(db: D1Database, id: string): Promise<void> {
-  await db.prepare("DELETE FROM screens WHERE id = ?").bind(id).run();
+export async function deleteScreen(
+  db: D1Database,
+  id: string,
+  tenantId: string
+): Promise<boolean> {
+  const result = await db
+    .prepare("DELETE FROM screens WHERE id = ? AND tenant_id = ?")
+    .bind(id, tenantId)
+    .run();
+  return result.meta.changes > 0;
 }
 
 export async function updateScreenHeartbeat(

@@ -1,6 +1,86 @@
-import { Outlet, NavLink } from "react-router";
+import { useEffect, useState } from "react";
+import { Outlet, NavLink, useNavigate } from "react-router";
+import type { Route } from "./+types/_layout";
+
+interface User {
+  id: string;
+  email: string;
+  name: string;
+  tenantId: string;
+  role: string;
+}
+
+interface AuthState {
+  user: User | null;
+  tenant: { id: string; name: string } | null;
+  loading: boolean;
+}
 
 export default function CMSLayout() {
+  const navigate = useNavigate();
+  const [auth, setAuth] = useState<AuthState>({
+    user: null,
+    tenant: null,
+    loading: true,
+  });
+
+  // Check authentication on mount
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const response = await fetch("/api/auth/me");
+        if (response.ok) {
+          const data = (await response.json()) as {
+            user: User;
+            tenant: { id: string; name: string } | null;
+          };
+          setAuth({ user: data.user, tenant: data.tenant, loading: false });
+        } else {
+          // Not authenticated, redirect to login
+          navigate("/login");
+        }
+      } catch {
+        navigate("/login");
+      }
+    };
+    checkAuth();
+  }, [navigate]);
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    navigate("/login");
+  };
+
+  // Show loading state
+  if (auth.loading) {
+    return (
+      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
+        <div className="text-center">
+          <svg
+            className="w-12 h-12 mx-auto mb-4 animate-spin text-blue-500"
+            fill="none"
+            viewBox="0 0 24 24"
+          >
+            <circle
+              className="opacity-25"
+              cx="12"
+              cy="12"
+              r="10"
+              stroke="currentColor"
+              strokeWidth="4"
+            />
+            <path
+              className="opacity-75"
+              fill="currentColor"
+              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+            />
+          </svg>
+          <p className="text-gray-400">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gray-900 text-white flex">
       {/* Sidebar */}
@@ -10,7 +90,9 @@ export default function CMSLayout() {
           <h1 className="text-xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
             Digital Signage
           </h1>
-          <p className="text-xs text-gray-400 mt-1">Content Management</p>
+          <p className="text-xs text-gray-400 mt-1">
+            {auth.tenant?.name || "CMS"}
+          </p>
         </div>
 
         {/* Navigation */}
@@ -164,11 +246,45 @@ export default function CMSLayout() {
             </svg>
           </a>
         </div>
+
+        {/* User info */}
+        <div className="p-4 border-t border-gray-700">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center text-sm font-bold">
+              {auth.user?.name?.charAt(0).toUpperCase() || "U"}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium truncate">{auth.user?.name}</p>
+              <p className="text-xs text-gray-400 truncate">
+                {auth.user?.email}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="w-full px-3 py-2 text-sm text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition-all flex items-center gap-2"
+          >
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+              />
+            </svg>
+            Sign out
+          </button>
+        </div>
       </aside>
 
       {/* Main content */}
       <main className="flex-1 overflow-auto">
-        <Outlet />
+        <Outlet context={{ user: auth.user, tenant: auth.tenant }} />
       </main>
     </div>
   );

@@ -1,4 +1,5 @@
 import type { Route } from "./+types/upload";
+import { requireAuth } from "~/lib/auth";
 import { createMedia } from "~/lib/db";
 import {
   validateFile,
@@ -10,6 +11,23 @@ import {
 export async function action({ request, context }: Route.ActionArgs) {
   if (request.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
+  }
+
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
+    return Response.json(
+      { error: "Server configuration error" },
+      { status: 500 }
+    );
+  }
+
+  let tenantId: string;
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    tenantId = user.tenantId;
+  } catch (error) {
+    if (error instanceof Response) return error;
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const formData = await request.formData();
@@ -30,8 +48,8 @@ export async function action({ request, context }: Route.ActionArgs) {
     return Response.json({ error: "Invalid file type" }, { status: 400 });
   }
 
-  // Generate unique key and upload to R2
-  const objectKey = generateObjectKey(file.name);
+  // Generate unique key with tenant prefix and upload to R2
+  const objectKey = `${tenantId}/${generateObjectKey(file.name)}`;
   const bucket = context.cloudflare.env.MEDIA_BUCKET;
 
   try {
@@ -48,6 +66,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   try {
     const media = await createMedia(db, {
       id: mediaId,
+      tenant_id: tenantId,
       r2_object_key: objectKey,
       filename: file.name,
       type: mediaType,

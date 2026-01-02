@@ -1,57 +1,82 @@
 import type { Route } from "./+types/pair";
+import { requireAuth } from "~/lib/auth";
 import { createScreen } from "~/lib/db";
+
+interface PairRequest {
+  code: string;
+  screenName?: string;
+}
 
 export async function action({ request, context }: Route.ActionArgs) {
   if (request.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
   }
 
-  const body = (await request.json()) as { code?: string; screenName?: string };
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
+    return Response.json(
+      { error: "Server configuration error" },
+      { status: 500 }
+    );
+  }
 
-  if (!body.code || typeof body.code !== "string") {
+  let tenantId: string;
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    tenantId = user.tenantId;
+  } catch (error) {
+    if (error instanceof Response) return error;
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = (await request.json()) as PairRequest;
+
+  if (!body.code?.trim()) {
     return Response.json(
       { error: "Pairing code is required" },
       { status: 400 }
     );
   }
 
-  const screenName = body.screenName?.trim() || "Unnamed Screen";
+  const code = body.code.trim().toUpperCase();
 
-  // Validate and claim the code via Durable Object
-  const doId = context.cloudflare.env.PAIRING.idFromName("global");
-  const stub = context.cloudflare.env.PAIRING.get(doId);
+  // Validate code with PairingDO
+  const pairingDoId = context.cloudflare.env.PAIRING.idFromName("global");
+  const pairingDo = context.cloudflare.env.PAIRING.get(pairingDoId);
 
-  try {
-    const response = await stub.fetch(
-      new Request("http://internal/claim", {
-        method: "POST",
-        body: JSON.stringify({ code: body.code, screenName }),
-      })
+  const validateResponse = await pairingDo.fetch(
+    new Request(`http://internal/validate?code=${code}`)
+  );
+  const validateResult = (await validateResponse.json()) as {
+    valid: boolean;
+    expired?: boolean;
+  };
+
+  if (!validateResult.valid) {
+    return Response.json(
+      { error: validateResult.expired ? "Code expired" : "Invalid code" },
+      { status: 400 }
     );
-
-    const result = (await response.json()) as {
-      success: boolean;
-      screenId?: string;
-      error?: string;
-    };
-
-    if (!result.success) {
-      return Response.json(
-        { error: result.error || "Invalid or expired code" },
-        { status: 400 }
-      );
-    }
-
-    // Create screen in database
-    const db = context.cloudflare.env.DB;
-    const screen = await createScreen(db, {
-      id: result.screenId!,
-      name: screenName,
-    });
-
-    return Response.json({ success: true, screen }, { status: 201 });
-  } catch (error) {
-    console.error("Pairing error:", error);
-    return Response.json({ error: "Failed to pair screen" }, { status: 500 });
   }
+
+  // Create screen
+  const db = context.cloudflare.env.DB;
+  const screenId = crypto.randomUUID();
+  const screenName = body.screenName?.trim() || `Screen ${code}`;
+
+  const screen = await createScreen(db, {
+    id: screenId,
+    tenant_id: tenantId,
+    name: screenName,
+  });
+
+  // Claim the code with tenantId
+  await pairingDo.fetch(
+    new Request("http://internal/claim", {
+      method: "POST",
+      body: JSON.stringify({ code, screenId, tenantId }),
+    })
+  );
+
+  return Response.json({ screen }, { status: 201 });
 }

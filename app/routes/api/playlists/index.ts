@@ -1,11 +1,28 @@
 import type { Route } from "./+types/index";
+import { requireAuth } from "~/lib/auth";
 import { listPlaylists, createPlaylist } from "~/lib/db";
 
-export async function loader({ context }: Route.LoaderArgs) {
-  const db = context.cloudflare.env.DB;
-  const playlists = await listPlaylists(db);
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
+    return Response.json(
+      { error: "Server configuration error" },
+      { status: 500 }
+    );
+  }
 
-  return Response.json({ playlists });
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    const db = context.cloudflare.env.DB;
+    const playlists = await listPlaylists(db, user.tenantId);
+    return Response.json({ playlists });
+  } catch (error) {
+    if (error instanceof Response) return error;
+    return Response.json(
+      { error: "Failed to fetch playlists" },
+      { status: 500 }
+    );
+  }
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -13,34 +30,34 @@ export async function action({ request, context }: Route.ActionArgs) {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
   }
 
-  const body = (await request.json()) as { name?: string };
-
-  if (
-    !body.name ||
-    typeof body.name !== "string" ||
-    body.name.trim().length === 0
-  ) {
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
     return Response.json(
-      { error: "Playlist name is required" },
-      { status: 400 }
-    );
-  }
-
-  const db = context.cloudflare.env.DB;
-  const playlistId = crypto.randomUUID();
-
-  try {
-    const playlist = await createPlaylist(db, {
-      id: playlistId,
-      name: body.name.trim(),
-    });
-
-    return Response.json({ playlist }, { status: 201 });
-  } catch (error) {
-    console.error("Database error:", error);
-    return Response.json(
-      { error: "Failed to create playlist" },
+      { error: "Server configuration error" },
       { status: 500 }
     );
   }
+
+  let tenantId: string;
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    tenantId = user.tenantId;
+  } catch (error) {
+    if (error instanceof Response) return error;
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = (await request.json()) as { name: string };
+  if (!body.name?.trim()) {
+    return Response.json({ error: "Name is required" }, { status: 400 });
+  }
+
+  const db = context.cloudflare.env.DB;
+  const playlist = await createPlaylist(db, {
+    id: crypto.randomUUID(),
+    tenant_id: tenantId,
+    name: body.name.trim(),
+  });
+
+  return Response.json({ playlist }, { status: 201 });
 }

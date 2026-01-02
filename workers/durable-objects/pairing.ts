@@ -4,6 +4,10 @@ interface PairingData {
   code: string;
   createdAt: number;
   expiresAt: number;
+  claimed?: boolean;
+  screenId?: string;
+  tenantId?: string;
+  screenName?: string;
 }
 
 const CODE_TTL_MS = 15 * 60 * 1000; // 15 minutes
@@ -74,9 +78,10 @@ export class PairingDO extends DurableObject<Env> {
     if (request.method === "POST" && path === "/claim") {
       const body = (await request.json()) as {
         code: string;
-        screenName: string;
+        screenId: string;
+        tenantId: string;
       };
-      return this.handleClaim(body.code, body.screenName);
+      return this.handleClaim(body.code, body.screenId, body.tenantId);
     }
 
     if (request.method === "GET" && path === "/status") {
@@ -132,7 +137,11 @@ export class PairingDO extends DurableObject<Env> {
 
     const data = this.codes.get(code.toUpperCase());
     if (!data) {
-      return Response.json({ valid: false });
+      return Response.json({ valid: false, expired: true });
+    }
+
+    if (data.claimed) {
+      return Response.json({ valid: false, claimed: true });
     }
 
     return Response.json({
@@ -143,7 +152,8 @@ export class PairingDO extends DurableObject<Env> {
 
   private async handleClaim(
     code: string,
-    screenName: string
+    screenId: string,
+    tenantId: string
   ): Promise<Response> {
     this.cleanupExpired();
 
@@ -157,39 +167,28 @@ export class PairingDO extends DurableObject<Env> {
       );
     }
 
-    // Generate screen ID
-    const screenId = crypto.randomUUID();
+    if (data.claimed) {
+      return Response.json(
+        { success: false, error: "Code already claimed" },
+        { status: 400 }
+      );
+    }
 
-    // Store screenId with the code so the player can retrieve it
-    const claimedData = {
-      ...data,
-      claimed: true,
-      screenId,
-      screenName,
-    };
-    this.codes.set(
-      upperCode,
-      claimedData as PairingData & {
-        claimed: boolean;
-        screenId: string;
-        screenName: string;
-      }
-    );
+    // Mark as claimed with screen and tenant info
+    data.claimed = true;
+    data.screenId = screenId;
+    data.tenantId = tenantId;
+
+    this.codes.set(upperCode, data);
     await this.persistCodes();
 
-    return Response.json({ success: true, screenId, screenName });
+    return Response.json({ success: true, screenId, tenantId });
   }
 
   private handleStatus(code: string): Response {
     this.cleanupExpired();
 
-    const data = this.codes.get(code.toUpperCase()) as
-      | (PairingData & {
-          claimed?: boolean;
-          screenId?: string;
-          screenName?: string;
-        })
-      | undefined;
+    const data = this.codes.get(code.toUpperCase());
 
     if (!data) {
       return Response.json({ found: false, expired: true });
@@ -200,6 +199,7 @@ export class PairingDO extends DurableObject<Env> {
         found: true,
         claimed: true,
         screenId: data.screenId,
+        tenantId: data.tenantId,
         screenName: data.screenName,
       });
     }
