@@ -3,16 +3,31 @@ import type { Route } from "./+types/playlists.$id";
 import { Link, useNavigate, useRevalidator } from "react-router";
 import { getPlaylistWithItems, listMedia } from "~/lib/db";
 import type { Media, PlaylistItemWithMedia } from "~/types";
+import { requireAuth } from "~/lib/auth";
 
-export async function loader({ params, context }: Route.LoaderArgs) {
+export async function loader({ params, request, context }: Route.LoaderArgs) {
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
+    throw new Response("Server configuration error", { status: 500 });
+  }
+
+  let tenantId: string;
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    tenantId = user.tenantId;
+  } catch (error) {
+    if (error instanceof Response) throw error;
+    throw new Response("Unauthorized", { status: 401 });
+  }
+
   const db = context.cloudflare.env.DB;
-  const playlist = await getPlaylistWithItems(db, params.id);
+  const playlist = await getPlaylistWithItems(db, params.id, tenantId);
 
   if (!playlist) {
     throw new Response("Playlist not found", { status: 404 });
   }
 
-  const media = await listMedia(db);
+  const media = await listMedia(db, tenantId);
 
   return { playlist, media };
 }

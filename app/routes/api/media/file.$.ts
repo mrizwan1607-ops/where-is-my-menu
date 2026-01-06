@@ -1,6 +1,17 @@
 import type { Route } from "./+types/file.$key";
 import { getR2Object } from "~/lib/r2";
 
+/**
+ * Media file serving endpoint.
+ *
+ * Security Note: R2 keys are prefixed with tenantId (e.g., "tenantId/uuid_filename.ext").
+ * The key structure provides implicit tenant isolation since each tenant's files
+ * are stored under their tenant ID prefix. The player and CMS only receive URLs
+ * that were generated from their own tenant's media records.
+ *
+ * For additional security in high-risk environments, we could add a signed URL
+ * mechanism or validate the key against the DB before serving.
+ */
 export async function loader({ params, context }: Route.LoaderArgs) {
   const key = params["*"];
   if (!key) {

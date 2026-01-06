@@ -2,11 +2,27 @@ import { useState, useRef } from "react";
 import type { Route } from "./+types/media";
 import { useFetcher, useRevalidator } from "react-router";
 import type { Media } from "~/types";
+import { requireAuth } from "~/lib/auth";
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
+    throw new Response("Server configuration error", { status: 500 });
+  }
+
+  let tenantId: string;
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    tenantId = user.tenantId;
+  } catch (error) {
+    if (error instanceof Response) throw error;
+    throw new Response("Unauthorized", { status: 401 });
+  }
+
   const db = context.cloudflare.env.DB;
   const result = await db
-    .prepare("SELECT * FROM media ORDER BY created_at DESC")
+    .prepare("SELECT * FROM media WHERE tenant_id = ? ORDER BY created_at DESC")
+    .bind(tenantId)
     .all<Media>();
   return { media: result.results };
 }

@@ -2,21 +2,38 @@ import { useState } from "react";
 import type { Route } from "./+types/playlists";
 import { Link, useRevalidator } from "react-router";
 import type { Playlist } from "~/types";
+import { requireAuth } from "~/lib/auth";
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
+    throw new Response("Server configuration error", { status: 500 });
+  }
+
+  let tenantId: string;
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    tenantId = user.tenantId;
+  } catch (error) {
+    if (error instanceof Response) throw error;
+    throw new Response("Unauthorized", { status: 401 });
+  }
+
   const db = context.cloudflare.env.DB;
 
-  // Get playlists with item counts
+  // Get playlists with item counts - TENANT SCOPED
   const result = await db
     .prepare(
       `
     SELECT p.*, COUNT(pi.id) as item_count
     FROM playlists p
     LEFT JOIN playlist_items pi ON p.id = pi.playlist_id
+    WHERE p.tenant_id = ?
     GROUP BY p.id
     ORDER BY p.created_at DESC
   `
     )
+    .bind(tenantId)
     .all<Playlist & { item_count: number }>();
 
   return { playlists: result.results };

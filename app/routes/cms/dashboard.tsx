@@ -1,24 +1,48 @@
 import type { Route } from "./+types/dashboard";
 import { Link } from "react-router";
+import { requireAuth } from "~/lib/auth";
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
+    return Response.json(
+      { error: "Server configuration error" },
+      { status: 500 }
+    );
+  }
+
+  let tenantId: string;
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    tenantId = user.tenantId;
+  } catch (error) {
+    if (error instanceof Response) throw error;
+    throw new Response("Unauthorized", { status: 401 });
+  }
+
   const db = context.cloudflare.env.DB;
 
-  // Get counts for dashboard
+  // Get counts for dashboard - TENANT SCOPED
   const [mediaCount, playlistCount, screenCount] = await Promise.all([
     db
-      .prepare("SELECT COUNT(*) as count FROM media")
+      .prepare("SELECT COUNT(*) as count FROM media WHERE tenant_id = ?")
+      .bind(tenantId)
       .first<{ count: number }>(),
     db
-      .prepare("SELECT COUNT(*) as count FROM playlists")
+      .prepare("SELECT COUNT(*) as count FROM playlists WHERE tenant_id = ?")
+      .bind(tenantId)
       .first<{ count: number }>(),
     db
-      .prepare("SELECT COUNT(*) as count FROM screens")
+      .prepare("SELECT COUNT(*) as count FROM screens WHERE tenant_id = ?")
+      .bind(tenantId)
       .first<{ count: number }>(),
   ]);
 
   const onlineScreens = await db
-    .prepare("SELECT COUNT(*) as count FROM screens WHERE status = 'online'")
+    .prepare(
+      "SELECT COUNT(*) as count FROM screens WHERE tenant_id = ? AND status = 'online'"
+    )
+    .bind(tenantId)
     .first<{ count: number }>();
 
   return {

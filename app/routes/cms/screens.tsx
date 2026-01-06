@@ -2,8 +2,23 @@ import { useState } from "react";
 import type { Route } from "./+types/screens";
 import { Link, useRevalidator } from "react-router";
 import type { Screen, Playlist } from "~/types";
+import { requireAuth } from "~/lib/auth";
 
-export async function loader({ context }: Route.LoaderArgs) {
+export async function loader({ request, context }: Route.LoaderArgs) {
+  const jwtSecret = context.cloudflare.env.JWT_SECRET;
+  if (!jwtSecret) {
+    throw new Response("Server configuration error", { status: 500 });
+  }
+
+  let tenantId: string;
+  try {
+    const { user } = await requireAuth(request, jwtSecret);
+    tenantId = user.tenantId;
+  } catch (error) {
+    if (error instanceof Response) throw error;
+    throw new Response("Unauthorized", { status: 401 });
+  }
+
   const db = context.cloudflare.env.DB;
 
   const [screensResult, playlistsResult] = await Promise.all([
@@ -13,11 +28,16 @@ export async function loader({ context }: Route.LoaderArgs) {
       SELECT s.*, p.name as playlist_name
       FROM screens s
       LEFT JOIN playlists p ON s.assigned_playlist_id = p.id
+      WHERE s.tenant_id = ?
       ORDER BY s.created_at DESC
     `
       )
+      .bind(tenantId)
       .all<Screen & { playlist_name: string | null }>(),
-    db.prepare("SELECT * FROM playlists ORDER BY name").all<Playlist>(),
+    db
+      .prepare("SELECT * FROM playlists WHERE tenant_id = ? ORDER BY name")
+      .bind(tenantId)
+      .all<Playlist>(),
   ]);
 
   return {
