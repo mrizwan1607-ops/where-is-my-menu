@@ -58,6 +58,7 @@ export default [
     route("player/register", "routes/api/player/register.ts"),
     route("player/status", "routes/api/player/status.ts"),
     route("player/playlist", "routes/api/player/playlist.ts"),
+    route("player/manifest", "routes/api/player/manifest.ts"),
     route("player/heartbeat", "routes/api/player/heartbeat.ts"),
     route("player/ws", "routes/api/player/ws.ts"),
   ]),
