@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import type { Route } from "./+types/media";
-import { useFetcher, useRevalidator } from "react-router";
+import { useRevalidator } from "react-router";
 import type { Media } from "~/types";
 import { requireAuth } from "~/lib/auth";
 
@@ -83,21 +83,19 @@ export default function MediaLibrary({ loaderData }: Route.ComponentProps) {
   return (
     <div className="p-8">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-3xl font-bold">Media Library</h1>
-          <p className="text-gray-400 mt-2">
-            Upload and manage your images and videos
-          </p>
-        </div>
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold text-slate-900">Media Library</h1>
+        <p className="text-slate-500 mt-1">
+          Upload and manage your images and videos
+        </p>
       </div>
 
       {/* Upload Zone */}
       <div
-        className={`mb-8 border-2 border-dashed rounded-xl p-8 text-center transition-all ${
+        className={`mb-6 border-2 border-dashed rounded-xl p-8 text-center transition-all ${
           dragOver
-            ? "border-blue-500 bg-blue-500/10"
-            : "border-gray-600 hover:border-gray-500"
+            ? "border-slate-400 bg-slate-100"
+            : "border-slate-300 hover:border-slate-400 bg-white"
         }`}
         onDragOver={(e) => {
           e.preventDefault();
@@ -115,9 +113,9 @@ export default function MediaLibrary({ loaderData }: Route.ComponentProps) {
           onChange={(e) => handleUpload(e.target.files)}
         />
         <div className="flex flex-col items-center">
-          <div className="w-16 h-16 rounded-full bg-gray-700 flex items-center justify-center mb-4">
+          <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mb-3">
             <svg
-              className="w-8 h-8 text-gray-400"
+              className="w-6 h-6 text-slate-400"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -125,21 +123,21 @@ export default function MediaLibrary({ loaderData }: Route.ComponentProps) {
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                strokeWidth={2}
+                strokeWidth={1.5}
                 d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
               />
             </svg>
           </div>
-          <p className="text-lg font-medium mb-2">
-            {uploading ? "Uploading..." : "Drag and drop files here"}
+          <p className="text-slate-900 font-medium mb-1">
+            {uploading ? "Uploading..." : "Drop files here"}
           </p>
-          <p className="text-gray-400 text-sm mb-4">
-            Supports JPEG, PNG, WebP, GIF, MP4, WebM (max 50MB)
+          <p className="text-slate-500 text-sm mb-3">
+            JPEG, PNG, WebP, GIF, MP4, WebM (max 50MB)
           </p>
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="px-6 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-medium transition-colors disabled:opacity-50"
+            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white rounded-lg text-sm font-medium transition-colors"
           >
             {uploading ? "Uploading..." : "Browse Files"}
           </button>
@@ -148,9 +146,9 @@ export default function MediaLibrary({ loaderData }: Route.ComponentProps) {
 
       {/* Media Grid */}
       {media.length === 0 ? (
-        <div className="text-center py-16 text-gray-400">
+        <div className="text-center py-16">
           <svg
-            className="w-16 h-16 mx-auto mb-4 opacity-50"
+            className="w-12 h-12 mx-auto mb-3 text-slate-300"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -158,12 +156,14 @@ export default function MediaLibrary({ loaderData }: Route.ComponentProps) {
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              strokeWidth={2}
+              strokeWidth={1.5}
               d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
             />
           </svg>
-          <p className="text-lg">No media files yet</p>
-          <p className="text-sm">Upload some images or videos to get started</p>
+          <p className="text-slate-900 font-medium">No media files yet</p>
+          <p className="text-slate-500 text-sm">
+            Upload images or videos to get started
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
@@ -186,9 +186,9 @@ function MediaCard({
   const mediaUrl = `/api/media/file/${media.r2_object_key}`;
 
   return (
-    <div className="group relative bg-gray-800 rounded-lg overflow-hidden border border-gray-700 hover:border-gray-600 transition-all">
+    <div className="group relative bg-white rounded-lg overflow-hidden border border-slate-200 hover:border-slate-300 hover:shadow-sm transition-all">
       {/* Thumbnail */}
-      <div className="aspect-video bg-gray-900 flex items-center justify-center">
+      <div className="aspect-video bg-slate-100 flex items-center justify-center">
         {media.type === "image" ? (
           <img
             src={mediaUrl}
@@ -207,12 +207,15 @@ function MediaCard({
 
       {/* Info */}
       <div className="p-3">
-        <p className="text-sm font-medium truncate" title={media.filename}>
+        <p
+          className="text-sm font-medium text-slate-900 truncate"
+          title={media.filename}
+        >
           {media.filename}
         </p>
-        <div className="flex items-center gap-2 mt-1 text-xs text-gray-400">
+        <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
           <span
-            className={`px-1.5 py-0.5 rounded ${media.type === "video" ? "bg-purple-500/20 text-purple-400" : "bg-blue-500/20 text-blue-400"}`}
+            className={`px-1.5 py-0.5 rounded ${media.type === "video" ? "bg-purple-100 text-purple-600" : "bg-blue-100 text-blue-600"}`}
           >
             {media.type}
           </span>
@@ -223,7 +226,7 @@ function MediaCard({
       {/* Delete button */}
       <button
         onClick={() => onDelete(media.id, media.filename)}
-        className="absolute top-2 right-2 w-8 h-8 bg-red-500/80 hover:bg-red-500 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute top-2 right-2 w-7 h-7 bg-white/90 hover:bg-red-500 hover:text-white text-slate-600 border border-slate-200 hover:border-red-500 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all"
       >
         <svg
           className="w-4 h-4"
@@ -234,7 +237,7 @@ function MediaCard({
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeWidth={2}
+            strokeWidth={1.5}
             d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
           />
         </svg>
@@ -243,9 +246,9 @@ function MediaCard({
       {/* Play icon for videos */}
       {media.type === "video" && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div className="w-12 h-12 rounded-full bg-black/50 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center">
             <svg
-              className="w-6 h-6 text-white ml-1"
+              className="w-5 h-5 text-white ml-0.5"
               fill="currentColor"
               viewBox="0 0 24 24"
             >

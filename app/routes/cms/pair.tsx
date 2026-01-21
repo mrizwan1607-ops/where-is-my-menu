@@ -43,13 +43,13 @@ export default function PairScreen() {
   return (
     <div className="p-8">
       {/* Header */}
-      <div className="flex items-center gap-4 mb-8">
+      <div className="flex items-center gap-4 mb-6">
         <Link
           to="/cms/screens"
-          className="w-10 h-10 bg-gray-800 hover:bg-gray-700 rounded-lg flex items-center justify-center transition-colors"
+          className="w-9 h-9 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg flex items-center justify-center transition-colors"
         >
           <svg
-            className="w-5 h-5"
+            className="w-4 h-4 text-slate-600"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -57,14 +57,16 @@ export default function PairScreen() {
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              strokeWidth={2}
+              strokeWidth={1.5}
               d="M15 19l-7-7 7-7"
             />
           </svg>
         </Link>
         <div>
-          <h1 className="text-3xl font-bold">Pair a Screen</h1>
-          <p className="text-gray-400 mt-1">
+          <h1 className="text-2xl font-semibold text-slate-900">
+            Pair a Screen
+          </h1>
+          <p className="text-slate-500 mt-0.5">
             Enter the code displayed on your screen
           </p>
         </div>
@@ -72,37 +74,39 @@ export default function PairScreen() {
 
       {/* Pairing Form */}
       <div className="max-w-md mx-auto">
-        <div className="bg-gray-800 rounded-xl p-8 border border-gray-700">
+        <div className="bg-white rounded-xl p-6 border border-slate-200">
           {/* Instructions */}
-          <div className="mb-8">
-            <div className="flex items-center gap-4 mb-4">
-              <div className="w-10 h-10 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold">
+          <div className="mb-6 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-medium">
                 1
               </div>
-              <p>
+              <p className="text-slate-700">
                 Open{" "}
-                <code className="bg-gray-700 px-2 py-1 rounded">/player</code>{" "}
-                on your TV or display
+                <code className="bg-slate-100 px-1.5 py-0.5 rounded text-sm">
+                  /player
+                </code>{" "}
+                on your TV
               </p>
             </div>
-            <div className="flex items-center gap-4 mb-4">
-              <div className="w-10 h-10 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold">
+            <div className="flex items-center gap-3">
+              <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-medium">
                 2
               </div>
-              <p>A 6-digit pairing code will be displayed</p>
+              <p className="text-slate-700">A 6-digit code will appear</p>
             </div>
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold">
+            <div className="flex items-center gap-3">
+              <div className="w-7 h-7 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-sm font-medium">
                 3
               </div>
-              <p>Enter the code below to connect the screen</p>
+              <p className="text-slate-700">Enter the code below</p>
             </div>
           </div>
 
           <form onSubmit={handleSubmit}>
             {/* Code Input */}
             <div className="mb-4">
-              <label className="block text-sm text-gray-400 mb-2">
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
                 Pairing Code
               </label>
               <input
@@ -113,34 +117,34 @@ export default function PairScreen() {
                     e.target.value
                       .toUpperCase()
                       .replace(/[^A-Z0-9]/g, "")
-                      .slice(0, 6)
+                      .slice(0, 6),
                   )
                 }
                 placeholder="ABC123"
-                className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-center text-2xl font-mono tracking-widest focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 bg-white border border-slate-300 rounded-lg text-center text-2xl font-mono tracking-widest text-slate-900 placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent"
                 maxLength={6}
                 autoFocus
               />
             </div>
 
             {/* Screen Name */}
-            <div className="mb-6">
-              <label className="block text-sm text-gray-400 mb-2">
-                Screen Name (optional)
+            <div className="mb-5">
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Screen Name <span className="text-slate-400">(optional)</span>
               </label>
               <input
                 type="text"
                 value={screenName}
                 onChange={(e) => setScreenName(e.target.value)}
                 placeholder="e.g., Lobby TV"
-                className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent"
               />
             </div>
 
             {/* Error */}
             {error && (
-              <div className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-400 text-sm">
-                {error}
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+                <p className="text-sm text-red-600">{error}</p>
               </div>
             )}
 
@@ -148,12 +152,12 @@ export default function PairScreen() {
             <button
               type="submit"
               disabled={code.length !== 6 || loading}
-              className="w-full px-4 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg font-medium transition-colors flex items-center justify-center gap-2"
+              className="w-full px-4 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-colors flex items-center justify-center gap-2"
             >
               {loading ? (
                 <>
                   <svg
-                    className="w-5 h-5 animate-spin"
+                    className="w-4 h-4 animate-spin"
                     fill="none"
                     viewBox="0 0 24 24"
                   >
@@ -174,22 +178,7 @@ export default function PairScreen() {
                   Pairing...
                 </>
               ) : (
-                <>
-                  <svg
-                    className="w-5 h-5"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
-                    />
-                  </svg>
-                  Pair Screen
-                </>
+                "Pair Screen"
               )}
             </button>
           </form>

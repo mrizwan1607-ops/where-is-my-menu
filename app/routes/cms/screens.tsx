@@ -30,7 +30,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       LEFT JOIN playlists p ON s.assigned_playlist_id = p.id
       WHERE s.tenant_id = ?
       ORDER BY s.created_at DESC
-    `
+    `,
       )
       .bind(tenantId)
       .all<Screen & { playlist_name: string | null }>(),
@@ -53,7 +53,7 @@ export default function Screens({ loaderData }: Route.ComponentProps) {
 
   const handleAssignPlaylist = async (
     screenId: string,
-    playlistId: string | null
+    playlistId: string | null,
   ) => {
     const response = await fetch(`/api/screens/${screenId}`, {
       method: "PUT",
@@ -100,17 +100,17 @@ export default function Screens({ loaderData }: Route.ComponentProps) {
   return (
     <div className="p-8">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-3xl font-bold">Screens</h1>
-          <p className="text-gray-400 mt-2">Manage your connected displays</p>
+          <h1 className="text-2xl font-semibold text-slate-900">Screens</h1>
+          <p className="text-slate-500 mt-1">Manage your connected displays</p>
         </div>
         <Link
           to="/cms/pair"
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-medium transition-colors flex items-center gap-2"
+          className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
         >
           <svg
-            className="w-5 h-5"
+            className="w-4 h-4"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -118,19 +118,19 @@ export default function Screens({ loaderData }: Route.ComponentProps) {
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              strokeWidth={2}
-              d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
+              strokeWidth={1.5}
+              d="M12 6v6m0 0v6m0-6h6m-6 0H6"
             />
           </svg>
-          Pair New Screen
+          Pair Screen
         </Link>
       </div>
 
       {/* Screens Grid */}
       {screens.length === 0 ? (
-        <div className="text-center py-16 text-gray-400">
+        <div className="text-center py-16 bg-white rounded-xl border border-slate-200">
           <svg
-            className="w-16 h-16 mx-auto mb-4 opacity-50"
+            className="w-12 h-12 mx-auto mb-3 text-slate-300"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -138,17 +138,17 @@ export default function Screens({ loaderData }: Route.ComponentProps) {
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              strokeWidth={2}
+              strokeWidth={1.5}
               d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
             />
           </svg>
-          <p className="text-lg">No screens connected</p>
-          <p className="text-sm mb-4">
+          <p className="text-slate-900 font-medium">No screens connected</p>
+          <p className="text-slate-500 text-sm mb-4">
             Open the player on a display and pair it
           </p>
           <Link
             to="/cms/pair"
-            className="px-6 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-medium transition-colors inline-block"
+            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm font-medium transition-colors inline-block"
           >
             Pair a Screen
           </Link>
@@ -199,12 +199,12 @@ function ScreenCard({
   const isOnline = screen.status === "online";
 
   return (
-    <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 hover:border-gray-600 transition-all">
+    <div className="bg-white rounded-xl p-5 border border-slate-200 hover:border-slate-300 hover:shadow-sm transition-all">
       {/* Header */}
       <div className="flex items-start justify-between mb-4">
         <div className="flex items-center gap-3">
           <div
-            className={`w-3 h-3 rounded-full ${isOnline ? "bg-green-500 animate-pulse" : "bg-gray-500"}`}
+            className={`w-2.5 h-2.5 rounded-full ${isOnline ? "bg-emerald-500" : "bg-slate-300"}`}
           />
           {isEditing ? (
             <input
@@ -216,18 +216,20 @@ function ScreenCard({
                   onRename(name.trim());
                 }
               }}
-              className="text-lg font-semibold bg-gray-700 border border-gray-600 rounded px-2 py-1 focus:outline-none focus:border-blue-500"
+              className="text-lg font-medium text-slate-900 bg-slate-100 border border-slate-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent"
               autoFocus
             />
           ) : (
-            <h3 className="text-lg font-semibold">{screen.name}</h3>
+            <h3 className="text-lg font-medium text-slate-900">
+              {screen.name}
+            </h3>
           )}
         </div>
         <span
-          className={`text-xs px-2 py-1 rounded-full ${
+          className={`text-xs px-2 py-1 rounded-full font-medium ${
             isOnline
-              ? "bg-green-500/20 text-green-400"
-              : "bg-gray-600 text-gray-400"
+              ? "bg-emerald-100 text-emerald-700"
+              : "bg-slate-100 text-slate-500"
           }`}
         >
           {isOnline ? "Online" : "Offline"}
@@ -236,14 +238,14 @@ function ScreenCard({
 
       {/* Playlist Assignment */}
       <div className="mb-4">
-        <label className="text-sm text-gray-400 block mb-2">
+        <label className="text-sm text-slate-500 block mb-1.5">
           Assigned Playlist
         </label>
         {isEditing ? (
           <select
             value={screen.assigned_playlist_id || ""}
             onChange={(e) => onAssignPlaylist(e.target.value || null)}
-            className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg focus:outline-none focus:border-blue-500"
+            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent"
           >
             <option value="">No playlist</option>
             {playlists.map((p) => (
@@ -253,7 +255,13 @@ function ScreenCard({
             ))}
           </select>
         ) : (
-          <p className={screen.playlist_name ? "text-white" : "text-gray-500"}>
+          <p
+            className={
+              screen.playlist_name
+                ? "text-slate-900 font-medium"
+                : "text-slate-400"
+            }
+          >
             {screen.playlist_name || "No playlist assigned"}
           </p>
         )}
@@ -261,7 +269,7 @@ function ScreenCard({
 
       {/* Last seen */}
       {screen.last_ping && (
-        <p className="text-sm text-gray-400 mb-4">
+        <p className="text-sm text-slate-400 mb-4">
           Last seen: {new Date(screen.last_ping).toLocaleString()}
         </p>
       )}
@@ -271,21 +279,21 @@ function ScreenCard({
         {isEditing ? (
           <button
             onClick={onCancelEdit}
-            className="flex-1 px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm font-medium transition-colors"
+            className="flex-1 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium transition-colors"
           >
             Done
           </button>
         ) : (
           <button
             onClick={onEdit}
-            className="flex-1 px-3 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm font-medium transition-colors"
+            className="flex-1 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium transition-colors"
           >
             Edit
           </button>
         )}
         <button
           onClick={onDelete}
-          className="px-3 py-2 bg-red-500/20 hover:bg-red-500/40 text-red-400 rounded-lg text-sm font-medium transition-colors"
+          className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-sm font-medium transition-colors"
         >
           Delete
         </button>
