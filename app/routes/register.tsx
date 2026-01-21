@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import type { Route } from "./+types/register";
 
 export function meta() {
-  return [{ title: "Register - Digital Signage" }];
+  return [{ title: "Create Account - Digital Signage" }];
 }
 
 export default function Register() {
@@ -20,13 +20,13 @@ export default function Register() {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    if (error) setError("");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
-    // Validation
     if (formData.password !== formData.confirmPassword) {
       setError("Passwords do not match");
       return;
@@ -58,7 +58,6 @@ export default function Register() {
         return;
       }
 
-      // Redirect to CMS
       navigate("/cms");
     } catch (err) {
       setError("Network error. Please try again.");
@@ -67,69 +66,111 @@ export default function Register() {
     }
   };
 
+  const passwordsMatch =
+    formData.confirmPassword === "" ||
+    formData.password === formData.confirmPassword;
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+    <div className="min-h-screen bg-slate-50 flex">
+      {/* Left Panel - Branding */}
+      <div className="hidden lg:flex lg:w-1/2 bg-slate-900 items-center justify-center p-12">
+        <div className="max-w-md">
+          <div className="mb-8">
+            <svg
+              className="w-12 h-12 text-white"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1.5}
+                d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+              />
+            </svg>
+          </div>
+          <h1 className="text-4xl font-light text-white mb-4">
             Digital Signage
           </h1>
-          <p className="text-gray-400 mt-2">Create your account</p>
+          <p className="text-slate-400 text-lg leading-relaxed">
+            Manage your screens, playlists, and media content from one
+            centralized dashboard.
+          </p>
         </div>
+      </div>
 
-        {/* Register Form */}
-        <div className="bg-gray-800/50 backdrop-blur-sm rounded-2xl p-8 border border-gray-700 shadow-2xl">
-          <form onSubmit={handleSubmit}>
+      {/* Right Panel - Form */}
+      <div className="flex-1 flex items-center justify-center p-8">
+        <div className="w-full max-w-md">
+          {/* Mobile Logo */}
+          <div className="lg:hidden text-center mb-8">
+            <h1 className="text-2xl font-semibold text-slate-900">
+              Digital Signage
+            </h1>
+          </div>
+
+          <div className="mb-8">
+            <h2 className="text-2xl font-semibold text-slate-900">
+              Create your account
+            </h2>
+            <p className="text-slate-500 mt-2">
+              Get started with your digital signage dashboard
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
             {/* Organization Name */}
-            <div className="mb-4">
-              <label className="block text-sm text-gray-400 mb-2">
-                Organization Name
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Organization name
               </label>
               <input
                 type="text"
                 name="tenantName"
                 value={formData.tenantName}
                 onChange={handleChange}
-                className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg focus:outline-none focus:border-blue-500"
-                placeholder="Your Company"
+                className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-shadow"
+                placeholder="Acme Inc."
                 required
               />
             </div>
 
             {/* Name */}
-            <div className="mb-4">
-              <label className="block text-sm text-gray-400 mb-2">
-                Your Name
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Your name
               </label>
               <input
                 type="text"
                 name="name"
                 value={formData.name}
                 onChange={handleChange}
-                className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-shadow"
                 placeholder="John Doe"
                 required
               />
             </div>
 
             {/* Email */}
-            <div className="mb-4">
-              <label className="block text-sm text-gray-400 mb-2">Email</label>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Email address
+              </label>
               <input
                 type="email"
                 name="email"
                 value={formData.email}
                 onChange={handleChange}
-                className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg focus:outline-none focus:border-blue-500"
-                placeholder="you@example.com"
+                className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-shadow"
+                placeholder="you@company.com"
                 required
               />
             </div>
 
             {/* Password */}
-            <div className="mb-4">
-              <label className="block text-sm text-gray-400 mb-2">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
                 Password
               </label>
               <input
@@ -137,45 +178,54 @@ export default function Register() {
                 name="password"
                 value={formData.password}
                 onChange={handleChange}
-                className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg focus:outline-none focus:border-blue-500"
-                placeholder="••••••••"
+                className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-shadow"
+                placeholder="Min. 8 characters"
                 required
               />
             </div>
 
             {/* Confirm Password */}
-            <div className="mb-6">
-              <label className="block text-sm text-gray-400 mb-2">
-                Confirm Password
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Confirm password
               </label>
               <input
                 type="password"
                 name="confirmPassword"
                 value={formData.confirmPassword}
                 onChange={handleChange}
-                className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg focus:outline-none focus:border-blue-500"
-                placeholder="••••••••"
+                className={`w-full px-4 py-2.5 bg-white border rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent transition-shadow ${
+                  !passwordsMatch
+                    ? "border-red-400 focus:ring-red-500"
+                    : "border-slate-300"
+                }`}
+                placeholder="Re-enter your password"
                 required
               />
+              {!passwordsMatch && (
+                <p className="mt-1.5 text-sm text-red-600">
+                  Passwords do not match
+                </p>
+              )}
             </div>
 
-            {/* Error */}
+            {/* Error Message */}
             {error && (
-              <div className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-400 text-sm">
-                {error}
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
+                <p className="text-sm text-red-600">{error}</p>
               </div>
             )}
 
-            {/* Submit */}
+            {/* Submit Button */}
             <button
               type="submit"
-              disabled={loading}
-              className="w-full px-4 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg font-medium transition-colors flex items-center justify-center gap-2"
+              disabled={loading || !passwordsMatch}
+              className="w-full px-4 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 disabled:cursor-not-allowed text-white rounded-lg font-medium transition-colors flex items-center justify-center gap-2"
             >
               {loading ? (
                 <>
                   <svg
-                    className="w-5 h-5 animate-spin"
+                    className="w-4 h-4 animate-spin"
                     fill="none"
                     viewBox="0 0 24 24"
                   >
@@ -196,18 +246,21 @@ export default function Register() {
                   Creating account...
                 </>
               ) : (
-                "Create Account"
+                "Create account"
               )}
             </button>
           </form>
 
           {/* Login Link */}
-          <div className="mt-6 text-center text-gray-400">
+          <p className="mt-8 text-center text-slate-500">
             Already have an account?{" "}
-            <Link to="/login" className="text-blue-400 hover:underline">
+            <Link
+              to="/login"
+              className="text-slate-900 font-medium hover:underline"
+            >
               Sign in
             </Link>
-          </div>
+          </p>
         </div>
       </div>
     </div>

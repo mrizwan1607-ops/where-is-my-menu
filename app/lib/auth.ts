@@ -17,7 +17,7 @@ export async function hashPassword(password: string): Promise<string> {
     encoder.encode(password),
     "PBKDF2",
     false,
-    ["deriveBits"]
+    ["deriveBits"],
   );
 
   const hash = await crypto.subtle.deriveBits(
@@ -28,7 +28,7 @@ export async function hashPassword(password: string): Promise<string> {
       hash: "SHA-256",
     },
     passwordKey,
-    KEY_LENGTH * 8
+    KEY_LENGTH * 8,
   );
 
   // Combine salt and hash, encode as base64
@@ -44,7 +44,7 @@ export async function hashPassword(password: string): Promise<string> {
  */
 export async function verifyPassword(
   password: string,
-  storedHash: string
+  storedHash: string,
 ): Promise<boolean> {
   try {
     const combined = Uint8Array.from(atob(storedHash), (c) => c.charCodeAt(0));
@@ -57,7 +57,7 @@ export async function verifyPassword(
       encoder.encode(password),
       "PBKDF2",
       false,
-      ["deriveBits"]
+      ["deriveBits"],
     );
 
     const hash = await crypto.subtle.deriveBits(
@@ -68,7 +68,7 @@ export async function verifyPassword(
         hash: "SHA-256",
       },
       passwordKey,
-      KEY_LENGTH * 8
+      KEY_LENGTH * 8,
     );
 
     const newHash = new Uint8Array(hash);
@@ -111,7 +111,7 @@ function base64UrlDecode(str: string): string {
  */
 export async function signJWT(
   payload: Omit<JWTPayload, "iat" | "exp">,
-  secret: string
+  secret: string,
 ): Promise<string> {
   const header = { alg: "HS256", typ: "JWT" };
   const now = Math.floor(Date.now() / 1000);
@@ -132,7 +132,7 @@ export async function signJWT(
     encoder.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
-    ["sign"]
+    ["sign"],
   );
 
   const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(data));
@@ -146,7 +146,7 @@ export async function signJWT(
  */
 export async function verifyJWT(
   token: string,
-  secret: string
+  secret: string,
 ): Promise<JWTPayload | null> {
   try {
     const parts = token.split(".");
@@ -161,7 +161,7 @@ export async function verifyJWT(
       encoder.encode(secret),
       { name: "HMAC", hash: "SHA-256" },
       false,
-      ["verify"]
+      ["verify"],
     );
 
     // Decode signature
@@ -172,7 +172,7 @@ export async function verifyJWT(
       "HMAC",
       key,
       signature,
-      encoder.encode(data)
+      encoder.encode(data),
     );
     if (!valid) return null;
 
@@ -199,8 +199,7 @@ const COOKIE_MAX_AGE = JWT_EXPIRY_HOURS * 60 * 60;
  * Set the auth cookie on a response
  */
 export function setAuthCookie(token: string): string {
-  const secure = true; // Always secure in production
-  return `${COOKIE_NAME}=${token}; Path=/; HttpOnly; Secure=${secure}; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}`;
+  return `${COOKIE_NAME}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}`;
 }
 
 /**
@@ -229,7 +228,7 @@ export function getAuthCookie(request: Request): string | null {
  */
 export async function requireAuth(
   request: Request,
-  jwtSecret: string
+  jwtSecret: string,
 ): Promise<AuthContext> {
   const token = getAuthCookie(request);
 
@@ -265,7 +264,7 @@ export async function requireAuth(
  */
 export async function optionalAuth(
   request: Request,
-  jwtSecret: string
+  jwtSecret: string,
 ): Promise<AuthContext | null> {
   try {
     return await requireAuth(request, jwtSecret);
