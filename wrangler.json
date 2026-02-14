@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "videowall",
+  "name": "fresh-wall",
   "main": "./workers/app.ts",
   "compatibility_date": "2025-10-08",
   "compatibility_flags": ["nodejs_compat"],
@@ -15,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "signage-db",
-      "database_id": "f24c301b-2548-4de2-9643-bbeb0a0332ad"
+      "database_id": "4d1a73c1-8d2f-4743-9580-7172b8fe4722"
     }
   ],
   "r2_buckets": [
