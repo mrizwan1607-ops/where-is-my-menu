@@ -44,6 +44,47 @@ export async function getUserById(
   return db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first<User>();
 }
 
+// --- Tenant Storage ---
+
+export async function getTenantStorageUsage(
+  db: D1Database,
+  tenantId: string
+): Promise<{ storage_used_bytes: number; storage_limit_bytes: number }> {
+  const result = await db
+    .prepare(
+      "SELECT storage_used_bytes, storage_limit_bytes FROM tenants WHERE id = ?"
+    )
+    .bind(tenantId)
+    .first<{ storage_used_bytes: number; storage_limit_bytes: number }>();
+  return result ?? { storage_used_bytes: 0, storage_limit_bytes: 1073741824 };
+}
+
+export async function incrementTenantStorage(
+  db: D1Database,
+  tenantId: string,
+  bytes: number
+): Promise<void> {
+  await db
+    .prepare(
+      "UPDATE tenants SET storage_used_bytes = storage_used_bytes + ? WHERE id = ?"
+    )
+    .bind(bytes, tenantId)
+    .run();
+}
+
+export async function decrementTenantStorage(
+  db: D1Database,
+  tenantId: string,
+  bytes: number
+): Promise<void> {
+  await db
+    .prepare(
+      "UPDATE tenants SET storage_used_bytes = MAX(0, storage_used_bytes - ?) WHERE id = ?"
+    )
+    .bind(bytes, tenantId)
+    .run();
+}
+
 // --- Media (Tenant-Scoped) ---
 
 export async function listMedia(

@@ -1,6 +1,6 @@
 import type { Route } from "./+types/upload";
 import { requireAuth } from "~/lib/auth";
-import { createMedia } from "~/lib/db";
+import { createMedia, incrementTenantStorage } from "~/lib/db";
 import {
   validateFile,
   getMediaType,
@@ -72,6 +72,9 @@ export async function action({ request, context }: Route.ActionArgs) {
       type: mediaType,
       size_bytes: file.size,
     });
+
+    // Update tenant storage counter
+    await incrementTenantStorage(db, tenantId, file.size);
 
     return Response.json({ media }, { status: 201 });
   } catch (error) {

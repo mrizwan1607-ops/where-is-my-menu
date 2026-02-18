@@ -5,6 +5,8 @@
 export interface Tenant {
   id: string;
   name: string;
+  storage_used_bytes: number;
+  storage_limit_bytes: number;
   created_at: string;
 }
 

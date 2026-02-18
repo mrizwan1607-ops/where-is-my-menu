@@ -1,6 +1,7 @@
 import type { Route } from "./+types/dashboard";
 import { Link } from "react-router";
 import { requireAuth } from "~/lib/auth";
+import { getTenantStorageUsage } from "~/lib/db";
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const jwtSecret = context.cloudflare.env.JWT_SECRET;
@@ -22,27 +23,28 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   const db = context.cloudflare.env.DB;
 
-  const [mediaCount, playlistCount, screenCount] = await Promise.all([
-    db
-      .prepare("SELECT COUNT(*) as count FROM media WHERE tenant_id = ?")
-      .bind(tenantId)
-      .first<{ count: number }>(),
-    db
-      .prepare("SELECT COUNT(*) as count FROM playlists WHERE tenant_id = ?")
-      .bind(tenantId)
-      .first<{ count: number }>(),
-    db
-      .prepare("SELECT COUNT(*) as count FROM screens WHERE tenant_id = ?")
-      .bind(tenantId)
-      .first<{ count: number }>(),
-  ]);
-
-  const onlineScreens = await db
-    .prepare(
-      "SELECT COUNT(*) as count FROM screens WHERE tenant_id = ? AND status = 'online'",
-    )
-    .bind(tenantId)
-    .first<{ count: number }>();
+  const [mediaCount, playlistCount, screenCount, onlineScreens, storageUsage] =
+    await Promise.all([
+      db
+        .prepare("SELECT COUNT(*) as count FROM media WHERE tenant_id = ?")
+        .bind(tenantId)
+        .first<{ count: number }>(),
+      db
+        .prepare("SELECT COUNT(*) as count FROM playlists WHERE tenant_id = ?")
+        .bind(tenantId)
+        .first<{ count: number }>(),
+      db
+        .prepare("SELECT COUNT(*) as count FROM screens WHERE tenant_id = ?")
+        .bind(tenantId)
+        .first<{ count: number }>(),
+      db
+        .prepare(
+          "SELECT COUNT(*) as count FROM screens WHERE tenant_id = ? AND status = 'online'",
+        )
+        .bind(tenantId)
+        .first<{ count: number }>(),
+      getTenantStorageUsage(db, tenantId),
+    ]);
 
   return {
     stats: {
@@ -51,11 +53,23 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       screens: screenCount?.count || 0,
       onlineScreens: onlineScreens?.count || 0,
     },
+    storage: {
+      usedBytes: storageUsage.storage_used_bytes,
+      limitBytes: storageUsage.storage_limit_bytes,
+    },
   };
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes === 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(1024));
+  const value = bytes / Math.pow(1024, i);
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[i]}`;
+}
+
 export default function Dashboard({ loaderData }: Route.ComponentProps) {
-  const { stats } = loaderData;
+  const { stats, storage } = loaderData;
 
   return (
     <div className="p-8">
@@ -152,6 +166,9 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
         />
       </div>
 
+      {/* Storage Usage */}
+      <StorageCard usedBytes={storage.usedBytes} limitBytes={storage.limitBytes} />
+
       {/* Quick Actions */}
       <div className="bg-white rounded-xl p-6 border border-slate-200">
         <h2 className="text-lg font-medium text-slate-900 mb-4">
@@ -233,6 +250,67 @@ export default function Dashboard({ loaderData }: Route.ComponentProps) {
             </div>
           </Link>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function StorageCard({
+  usedBytes,
+  limitBytes,
+}: {
+  usedBytes: number;
+  limitBytes: number;
+}) {
+  const percentage =
+    limitBytes > 0 ? Math.min(100, Math.round((usedBytes / limitBytes) * 100)) : 0;
+  const barColor =
+    percentage >= 90
+      ? "bg-red-500"
+      : percentage >= 70
+        ? "bg-amber-500"
+        : "bg-emerald-500";
+
+  return (
+    <div className="bg-white rounded-xl p-5 border border-slate-200 mb-8">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500">
+            <svg
+              className="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1.5}
+                d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"
+              />
+            </svg>
+          </div>
+          <div>
+            <p className="text-sm text-slate-500">Storage Used</p>
+            <p className="text-lg font-semibold text-slate-900">
+              {formatBytes(usedBytes)}{" "}
+              <span className="text-sm font-normal text-slate-400">
+                / {formatBytes(limitBytes)}
+              </span>
+            </p>
+          </div>
+        </div>
+        <span
+          className={`text-sm font-medium ${percentage >= 90 ? "text-red-600" : percentage >= 70 ? "text-amber-600" : "text-slate-500"}`}
+        >
+          {percentage}%
+        </span>
+      </div>
+      <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+        <div
+          className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+          style={{ width: `${percentage}%` }}
+        />
       </div>
     </div>
   );

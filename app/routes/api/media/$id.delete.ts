@@ -1,6 +1,6 @@
 import type { Route } from "./+types/$id.delete";
 import { requireAuth } from "~/lib/auth";
-import { getMedia, deleteMedia } from "~/lib/db";
+import { getMedia, deleteMedia, decrementTenantStorage } from "~/lib/db";
 import { deleteFromR2 } from "~/lib/r2";
 
 export async function action({ params, request, context }: Route.ActionArgs) {
@@ -40,8 +40,9 @@ export async function action({ params, request, context }: Route.ActionArgs) {
     console.error("R2 delete error:", error);
   }
 
-  // Delete from database
+  // Delete from database and update storage counter
   await deleteMedia(db, params.id, tenantId);
+  await decrementTenantStorage(db, tenantId, media.size_bytes);
 
   return Response.json({ success: true });
 }
