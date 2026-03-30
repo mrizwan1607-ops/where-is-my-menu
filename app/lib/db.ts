@@ -85,17 +85,65 @@ export async function decrementTenantStorage(
     .run();
 }
 
+// --- Pagination Helper ---
+
+export interface PaginatedResult<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export function parsePagination(url: URL): { page: number; limit: number; offset: number } {
+  const rawPage = parseInt(url.searchParams.get("page") || "1", 10);
+  const rawLimit = parseInt(url.searchParams.get("limit") || "20", 10);
+  const page = Math.max(1, isNaN(rawPage) ? 1 : rawPage);
+  const limit = Math.min(100, Math.max(1, isNaN(rawLimit) ? 20 : rawLimit));
+  return { page, limit, offset: (page - 1) * limit };
+}
+
 // --- Media (Tenant-Scoped) ---
 
 export async function listMedia(
   db: D1Database,
-  tenantId: string
-): Promise<Media[]> {
-  const result = await db
-    .prepare("SELECT * FROM media WHERE tenant_id = ? ORDER BY created_at DESC")
-    .bind(tenantId)
-    .all<Media>();
-  return result.results;
+  tenantId: string,
+): Promise<Media[]>;
+export async function listMedia(
+  db: D1Database,
+  tenantId: string,
+  pagination: { limit: number; offset: number; page: number },
+): Promise<PaginatedResult<Media>>;
+export async function listMedia(
+  db: D1Database,
+  tenantId: string,
+  pagination?: { limit: number; offset: number; page: number },
+): Promise<Media[] | PaginatedResult<Media>> {
+  if (!pagination) {
+    const result = await db
+      .prepare("SELECT * FROM media WHERE tenant_id = ? ORDER BY created_at DESC")
+      .bind(tenantId)
+      .all<Media>();
+    return result.results;
+  }
+
+  const [countResult, result] = await Promise.all([
+    db.prepare("SELECT COUNT(*) as count FROM media WHERE tenant_id = ?")
+      .bind(tenantId)
+      .first<{ count: number }>(),
+    db.prepare("SELECT * FROM media WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?")
+      .bind(tenantId, pagination.limit, pagination.offset)
+      .all<Media>(),
+  ]);
+
+  const total = countResult?.count ?? 0;
+  return {
+    data: result.results,
+    total,
+    page: pagination.page,
+    limit: pagination.limit,
+    totalPages: Math.ceil(total / pagination.limit),
+  };
 }
 
 export async function getMedia(
@@ -149,15 +197,43 @@ export async function deleteMedia(
 
 export async function listPlaylists(
   db: D1Database,
-  tenantId: string
-): Promise<Playlist[]> {
-  const result = await db
-    .prepare(
-      "SELECT * FROM playlists WHERE tenant_id = ? ORDER BY created_at DESC"
-    )
-    .bind(tenantId)
-    .all<Playlist>();
-  return result.results;
+  tenantId: string,
+): Promise<Playlist[]>;
+export async function listPlaylists(
+  db: D1Database,
+  tenantId: string,
+  pagination: { limit: number; offset: number; page: number },
+): Promise<PaginatedResult<Playlist>>;
+export async function listPlaylists(
+  db: D1Database,
+  tenantId: string,
+  pagination?: { limit: number; offset: number; page: number },
+): Promise<Playlist[] | PaginatedResult<Playlist>> {
+  if (!pagination) {
+    const result = await db
+      .prepare("SELECT * FROM playlists WHERE tenant_id = ? ORDER BY created_at DESC")
+      .bind(tenantId)
+      .all<Playlist>();
+    return result.results;
+  }
+
+  const [countResult, result] = await Promise.all([
+    db.prepare("SELECT COUNT(*) as count FROM playlists WHERE tenant_id = ?")
+      .bind(tenantId)
+      .first<{ count: number }>(),
+    db.prepare("SELECT * FROM playlists WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?")
+      .bind(tenantId, pagination.limit, pagination.offset)
+      .all<Playlist>(),
+  ]);
+
+  const total = countResult?.count ?? 0;
+  return {
+    data: result.results,
+    total,
+    page: pagination.page,
+    limit: pagination.limit,
+    totalPages: Math.ceil(total / pagination.limit),
+  };
 }
 
 export async function getPlaylist(
@@ -301,15 +377,43 @@ export async function updatePlaylistItems(
 
 export async function listScreens(
   db: D1Database,
-  tenantId: string
-): Promise<Screen[]> {
-  const result = await db
-    .prepare(
-      "SELECT * FROM screens WHERE tenant_id = ? ORDER BY created_at DESC"
-    )
-    .bind(tenantId)
-    .all<Screen>();
-  return result.results;
+  tenantId: string,
+): Promise<Screen[]>;
+export async function listScreens(
+  db: D1Database,
+  tenantId: string,
+  pagination: { limit: number; offset: number; page: number },
+): Promise<PaginatedResult<Screen>>;
+export async function listScreens(
+  db: D1Database,
+  tenantId: string,
+  pagination?: { limit: number; offset: number; page: number },
+): Promise<Screen[] | PaginatedResult<Screen>> {
+  if (!pagination) {
+    const result = await db
+      .prepare("SELECT * FROM screens WHERE tenant_id = ? ORDER BY created_at DESC")
+      .bind(tenantId)
+      .all<Screen>();
+    return result.results;
+  }
+
+  const [countResult, result] = await Promise.all([
+    db.prepare("SELECT COUNT(*) as count FROM screens WHERE tenant_id = ?")
+      .bind(tenantId)
+      .first<{ count: number }>(),
+    db.prepare("SELECT * FROM screens WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?")
+      .bind(tenantId, pagination.limit, pagination.offset)
+      .all<Screen>(),
+  ]);
+
+  const total = countResult?.count ?? 0;
+  return {
+    data: result.results,
+    total,
+    page: pagination.page,
+    limit: pagination.limit,
+    totalPages: Math.ceil(total / pagination.limit),
+  };
 }
 
 export async function getScreen(

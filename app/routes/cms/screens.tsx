@@ -3,6 +3,7 @@ import type { Route } from "./+types/screens";
 import { Link, useRevalidator } from "react-router";
 import type { Screen, Playlist } from "~/types";
 import { requireAuth } from "~/lib/auth";
+import { apiFetch } from "~/lib/api-client";
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const jwtSecret = context.cloudflare.env.JWT_SECRET;
@@ -55,7 +56,7 @@ export default function Screens({ loaderData }: Route.ComponentProps) {
     screenId: string,
     playlistId: string | null,
   ) => {
-    const response = await fetch(`/api/screens/${screenId}`, {
+    const response = await apiFetch(`/api/screens/${screenId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ assigned_playlist_id: playlistId }),
@@ -73,7 +74,7 @@ export default function Screens({ loaderData }: Route.ComponentProps) {
   const handleDelete = async (id: string, name: string) => {
     if (!confirm(`Delete screen "${name}"?`)) return;
 
-    const response = await fetch(`/api/screens/${id}`, {
+    const response = await apiFetch(`/api/screens/${id}`, {
       method: "DELETE",
     });
 
@@ -86,7 +87,7 @@ export default function Screens({ loaderData }: Route.ComponentProps) {
   };
 
   const handleRename = async (screenId: string, newName: string) => {
-    const response = await fetch(`/api/screens/${screenId}`, {
+    const response = await apiFetch(`/api/screens/${screenId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: newName }),

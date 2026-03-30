@@ -1,5 +1,6 @@
 import type { Route } from "./+types/register";
 import { hashPassword, signJWT, setAuthCookie, generateId } from "~/lib/auth";
+import { checkRateLimit, getRateLimitKey, recordRateLimitHit } from "~/lib/rate-limit";
 
 interface RegisterRequest {
   email: string;
@@ -11,6 +12,23 @@ interface RegisterRequest {
 export async function action({ request, context }: Route.ActionArgs) {
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
+  }
+
+  const db = context.cloudflare.env.DB;
+
+  // Rate limiting
+  const rateLimitKey = getRateLimitKey(request);
+  const rateLimit = await checkRateLimit(db, rateLimitKey, "register");
+  if (!rateLimit.allowed) {
+    return Response.json(
+      { error: "Too many registration attempts. Please try again later." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rateLimit.retryAfterSeconds),
+        },
+      }
+    );
   }
 
   const body = (await request.json()) as RegisterRequest;
@@ -33,7 +51,8 @@ export async function action({ request, context }: Route.ActionArgs) {
     return Response.json({ error: "Invalid email format" }, { status: 400 });
   }
 
-  const db = context.cloudflare.env.DB;
+  // Record this registration attempt (prevents mass account creation)
+  await recordRateLimitHit(db, rateLimitKey, "register");
 
   // Check if email already exists
   const existingUser = await db

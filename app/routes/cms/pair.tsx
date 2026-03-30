@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Route } from "./+types/pair";
 import { Link, useNavigate } from "react-router";
+import { apiFetch } from "~/lib/api-client";
 
 export default function PairScreen() {
   const navigate = useNavigate();
@@ -17,7 +18,7 @@ export default function PairScreen() {
     setError("");
 
     try {
-      const response = await fetch("/api/screens/pair", {
+      const response = await apiFetch("/api/screens/pair", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

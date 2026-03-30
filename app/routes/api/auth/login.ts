@@ -1,5 +1,6 @@
 import type { Route } from "./+types/login";
 import { verifyPassword, signJWT, setAuthCookie } from "~/lib/auth";
+import { checkRateLimit, getRateLimitKey, recordRateLimitHit } from "~/lib/rate-limit";
 import type { User, Tenant } from "~/types";
 
 interface LoginRequest {
@@ -10,6 +11,23 @@ interface LoginRequest {
 export async function action({ request, context }: Route.ActionArgs) {
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
+  }
+
+  const db = context.cloudflare.env.DB;
+
+  // Rate limiting (check only, don't record yet)
+  const rateLimitKey = getRateLimitKey(request);
+  const rateLimit = await checkRateLimit(db, rateLimitKey, "login");
+  if (!rateLimit.allowed) {
+    return Response.json(
+      { error: "Too many login attempts. Please try again later." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rateLimit.retryAfterSeconds),
+        },
+      }
+    );
   }
 
   const body = (await request.json()) as LoginRequest;
@@ -23,8 +41,6 @@ export async function action({ request, context }: Route.ActionArgs) {
     );
   }
 
-  const db = context.cloudflare.env.DB;
-
   // Find user by email
   const user = await db
     .prepare("SELECT * FROM users WHERE email = ?")
@@ -32,6 +48,8 @@ export async function action({ request, context }: Route.ActionArgs) {
     .first<User>();
 
   if (!user) {
+    // Record failed attempt
+    await recordRateLimitHit(db, rateLimitKey, "login");
     return Response.json(
       { error: "Invalid email or password" },
       { status: 401 }
@@ -41,6 +59,8 @@ export async function action({ request, context }: Route.ActionArgs) {
   // Verify password
   const validPassword = await verifyPassword(password, user.password_hash);
   if (!validPassword) {
+    // Record failed attempt
+    await recordRateLimitHit(db, rateLimitKey, "login");
     return Response.json(
       { error: "Invalid email or password" },
       { status: 401 }

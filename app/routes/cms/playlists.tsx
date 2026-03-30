@@ -3,6 +3,7 @@ import type { Route } from "./+types/playlists";
 import { Link, useRevalidator } from "react-router";
 import type { Playlist } from "~/types";
 import { requireAuth } from "~/lib/auth";
+import { apiFetch } from "~/lib/api-client";
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const jwtSecret = context.cloudflare.env.JWT_SECRET;
@@ -48,7 +49,7 @@ export default function Playlists({ loaderData }: Route.ComponentProps) {
     e.preventDefault();
     if (!newName.trim()) return;
 
-    const response = await fetch("/api/playlists", {
+    const response = await apiFetch("/api/playlists", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: newName.trim() }),
@@ -72,7 +73,7 @@ export default function Playlists({ loaderData }: Route.ComponentProps) {
     )
       return;
 
-    const response = await fetch(`/api/playlists/${id}`, {
+    const response = await apiFetch(`/api/playlists/${id}`, {
       method: "DELETE",
     });
 

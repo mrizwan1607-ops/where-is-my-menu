@@ -1,5 +1,5 @@
 import type { Route } from "./+types/$id";
-import { requireAuth } from "~/lib/auth";
+import { requireAuth, requireRole } from "~/lib/auth";
 import {
   getScreen,
   updateScreen,
@@ -43,7 +43,7 @@ export async function action({ params, request, context }: Route.ActionArgs) {
 
   let tenantId: string;
   try {
-    const { user } = await requireAuth(request, jwtSecret);
+    const { user } = await requireRole(request, jwtSecret, "admin");
     tenantId = user.tenantId;
   } catch (error) {
     if (error instanceof Response) return error;

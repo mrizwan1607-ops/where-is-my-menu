@@ -1,5 +1,5 @@
 import type { Route } from "./+types/pair";
-import { requireAuth } from "~/lib/auth";
+import { requireRole } from "~/lib/auth";
 import { createScreen } from "~/lib/db";
 
 interface PairRequest {
@@ -22,7 +22,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 
   let tenantId: string;
   try {
-    const { user } = await requireAuth(request, jwtSecret);
+    const { user } = await requireRole(request, jwtSecret, "admin");
     tenantId = user.tenantId;
   } catch (error) {
     if (error instanceof Response) return error;

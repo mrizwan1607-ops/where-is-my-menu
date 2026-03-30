@@ -4,6 +4,7 @@ import { Link, useNavigate, useRevalidator } from "react-router";
 import { getPlaylistWithItems, listMedia } from "~/lib/db";
 import type { Media, PlaylistItemWithMedia } from "~/types";
 import { requireAuth } from "~/lib/auth";
+import { apiFetch } from "~/lib/api-client";
 
 export async function loader({ params, request, context }: Route.LoaderArgs) {
   const jwtSecret = context.cloudflare.env.JWT_SECRET;
@@ -64,14 +65,14 @@ export default function PlaylistEditor({ loaderData }: Route.ComponentProps) {
     setSaving(true);
     try {
       if (name !== playlist.name) {
-        await fetch(`/api/playlists/${playlist.id}`, {
+        await apiFetch(`/api/playlists/${playlist.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name }),
         });
       }
 
-      await fetch(`/api/playlists/${playlist.id}/items`, {
+      await apiFetch(`/api/playlists/${playlist.id}/items`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

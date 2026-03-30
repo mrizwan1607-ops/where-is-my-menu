@@ -3,6 +3,7 @@ import type { Route } from "./+types/media";
 import { useRevalidator } from "react-router";
 import type { Media } from "~/types";
 import { requireAuth } from "~/lib/auth";
+import { apiFetch } from "~/lib/api-client";
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const jwtSecret = context.cloudflare.env.JWT_SECRET;
@@ -43,7 +44,7 @@ export default function MediaLibrary({ loaderData }: Route.ComponentProps) {
         const formData = new FormData();
         formData.append("file", file);
 
-        const response = await fetch("/api/media/upload", {
+        const response = await apiFetch("/api/media/upload", {
           method: "POST",
           body: formData,
         });
@@ -62,7 +63,7 @@ export default function MediaLibrary({ loaderData }: Route.ComponentProps) {
   const handleDelete = async (id: string, filename: string) => {
     if (!confirm(`Delete "${filename}"?`)) return;
 
-    const response = await fetch(`/api/media/${id}/delete`, {
+    const response = await apiFetch(`/api/media/${id}/delete`, {
       method: "DELETE",
     });
 

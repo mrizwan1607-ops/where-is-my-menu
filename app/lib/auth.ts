@@ -273,6 +273,42 @@ export async function optionalAuth(
   }
 }
 
+// ==================== Role-Based Access Control ====================
+
+const ROLE_HIERARCHY: Record<string, number> = {
+  owner: 3,
+  admin: 2,
+  member: 1,
+};
+
+/**
+ * Require authentication AND a minimum role level.
+ * Role hierarchy: owner > admin > member
+ */
+export async function requireRole(
+  request: Request,
+  jwtSecret: string,
+  minimumRole: "owner" | "admin" | "member",
+): Promise<AuthContext> {
+  const authContext = await requireAuth(request, jwtSecret);
+  const userLevel = ROLE_HIERARCHY[authContext.user.role] ?? 0;
+  const requiredLevel = ROLE_HIERARCHY[minimumRole] ?? 0;
+
+  if (userLevel < requiredLevel) {
+    throw new Response(
+      JSON.stringify({
+        error: "Forbidden: insufficient permissions",
+      }),
+      {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+  }
+
+  return authContext;
+}
+
 // ==================== ID Generation ====================
 
 /**

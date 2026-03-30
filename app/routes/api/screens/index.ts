@@ -1,6 +1,6 @@
 import type { Route } from "./+types/index";
 import { requireAuth } from "~/lib/auth";
-import { listScreens } from "~/lib/db";
+import { listScreens, parsePagination } from "~/lib/db";
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const jwtSecret = context.cloudflare.env.JWT_SECRET;
@@ -14,8 +14,10 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   try {
     const { user } = await requireAuth(request, jwtSecret);
     const db = context.cloudflare.env.DB;
-    const screens = await listScreens(db, user.tenantId);
-    return Response.json({ screens });
+    const url = new URL(request.url);
+    const pagination = parsePagination(url);
+    const result = await listScreens(db, user.tenantId, pagination);
+    return Response.json(result);
   } catch (error) {
     if (error instanceof Response) return error;
     return Response.json({ error: "Failed to fetch screens" }, { status: 500 });
