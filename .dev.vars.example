@@ -1,1 +1,18 @@
+# JWT Secret for signing authentication tokens
+# IMPORTANT: This is for LOCAL DEVELOPMENT only
+# 
+# For production:
+#   1. Set secret via: wrangler secret put JWT_SECRET
+#   2. Enter a strong random value (min 32 bytes recommended)
+#   3. Secret is encrypted and stored securely by Cloudflare
+#
+# Secret Rotation (Production):
+#   1. Deploy new secret with: wrangler secret put JWT_SECRET
+#   2. Old tokens expire naturally within 24 hours
+#   3. No code changes or redeployment needed
+#
+# Generate a strong secret:
+#   - Node.js: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+#   - OpenSSL: openssl rand -hex 32
+#
 JWT_SECRET=your-secret-here-generate-a-strong-random-string

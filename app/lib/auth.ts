@@ -1,5 +1,31 @@
 import type { JWTPayload, AuthContext } from "~/types";
 
+/**
+ * SECURITY: JWT Secret Configuration
+ * 
+ * The JWT_SECRET is stored as a Cloudflare Worker secret (NOT in wrangler.json).
+ * 
+ * Production Setup:
+ *   1. Set secret via Cloudflare Dashboard or wrangler CLI:
+ *      $ wrangler secret put JWT_SECRET
+ *   2. Secret is encrypted at rest and injected at runtime via env.JWT_SECRET
+ * 
+ * Local Development:
+ *   - Create a .dev.vars file (ignored by git) with: JWT_SECRET=your-dev-secret
+ *   - See .dev.vars.example for template
+ * 
+ * Secret Rotation Procedure:
+ *   1. Deploy new secret: wrangler secret put JWT_SECRET
+ *   2. Wait 24h for old tokens to expire naturally (JWT_EXPIRY_HOURS)
+ *   3. No code changes required - rotation is transparent to the application
+ *   4. All existing sessions will remain valid during rotation period
+ * 
+ * Security Notes:
+ *   - NEVER commit secrets to version control
+ *   - Use strong random values (min 32 bytes) for production
+ *   - Tokens expire after 24 hours (configurable via JWT_EXPIRY_HOURS)
+ */
+
 // ==================== Password Hashing ====================
 
 const PBKDF2_ITERATIONS = 100000;
