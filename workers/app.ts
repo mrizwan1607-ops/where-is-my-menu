@@ -1,5 +1,6 @@
 import { createRequestHandler } from "react-router";
 import { validateCsrf, setCsrfCookie } from "../app/lib/csrf";
+import { markStaleScreensOffline } from "../app/lib/db";
 
 // Export Durable Objects
 export { PairingDO } from "./durable-objects/pairing";
@@ -39,5 +40,11 @@ export default {
     }
 
     return response;
+  },
+
+  async scheduled(event, env, ctx) {
+    // Mark screens as offline if they haven't sent a heartbeat in 5 minutes
+    const count = await markStaleScreensOffline(env.DB, 5);
+    console.log(`[Cron] Marked ${count} screen(s) as offline`);
   },
 } satisfies ExportedHandler<Env>;

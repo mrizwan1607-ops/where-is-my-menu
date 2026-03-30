@@ -510,3 +510,20 @@ export async function updateScreenHeartbeat(
     .bind(id)
     .run();
 }
+
+export async function markStaleScreensOffline(
+  db: D1Database,
+  staleThresholdMinutes: number = 5
+): Promise<number> {
+  const result = await db
+    .prepare(
+      `UPDATE screens 
+       SET status = 'offline' 
+       WHERE status = 'online' 
+       AND last_ping IS NOT NULL 
+       AND last_ping < datetime('now', '-' || ? || ' minutes')`
+    )
+    .bind(staleThresholdMinutes)
+    .run();
+  return result.meta.changes;
+}
