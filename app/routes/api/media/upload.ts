@@ -11,14 +11,20 @@ import {
   uploadToR2,
   generateObjectKey,
 } from "~/lib/r2";
+import { logger } from "~/lib/logger";
 
 export async function action({ request, context }: Route.ActionArgs) {
+  const startTime = Date.now();
+  
   if (request.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
   }
 
   const jwtSecret = context.cloudflare.env.JWT_SECRET;
   if (!jwtSecret) {
+    logger.error("JWT_SECRET not configured", {
+      route: "/api/media/upload",
+    });
     return Response.json(
       { error: "Server configuration error" },
       { status: 500 }
@@ -26,9 +32,11 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   let tenantId: string;
+  let userId: string;
   try {
     const { user } = await requireAuth(request, jwtSecret);
     tenantId = user.tenantId;
+    userId = user.userId;
   } catch (error) {
     if (error instanceof Response) return error;
     return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -44,6 +52,12 @@ export async function action({ request, context }: Route.ActionArgs) {
   // Validate file
   const validation = validateFile({ size: file.size, type: file.type });
   if (!validation.valid) {
+    logger.warn("File validation failed", {
+      route: "/api/media/upload",
+      tenantId,
+      userId,
+      error: validation.error,
+    });
     return Response.json({ error: validation.error }, { status: 400 });
   }
 
@@ -74,7 +88,13 @@ export async function action({ request, context }: Route.ActionArgs) {
   try {
     await uploadToR2(bucket, objectKey, await file.arrayBuffer(), file.type);
   } catch (error) {
-    console.error("R2 upload error:", error);
+    logger.error("R2 upload failed", {
+      route: "/api/media/upload",
+      tenantId,
+      userId,
+      duration_ms: Date.now() - startTime,
+      error: error instanceof Error ? error.message : String(error),
+    });
     return Response.json({ error: "Failed to upload file" }, { status: 500 });
   }
 
@@ -94,6 +114,17 @@ export async function action({ request, context }: Route.ActionArgs) {
     // Update tenant storage counter
     await incrementTenantStorage(db, tenantId, file.size);
 
+    logger.info("Media uploaded successfully", {
+      route: "/api/media/upload",
+      tenantId,
+      userId,
+      duration_ms: Date.now() - startTime,
+      mediaId,
+      filename: file.name,
+      size_bytes: file.size,
+      storageWarning,
+    });
+
     // Return response with storage warning header if applicable
     const headers: HeadersInit = {};
     if (storageWarning) {
@@ -102,7 +133,13 @@ export async function action({ request, context }: Route.ActionArgs) {
 
     return Response.json({ media }, { status: 201, headers });
   } catch (error) {
-    console.error("Database error:", error);
+    logger.error("Failed to create media record", {
+      route: "/api/media/upload",
+      tenantId,
+      userId,
+      duration_ms: Date.now() - startTime,
+      error: error instanceof Error ? error.message : String(error),
+    });
     // Try to clean up the uploaded file
     try {
       await bucket.delete(objectKey);
