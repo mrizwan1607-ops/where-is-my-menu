@@ -203,3 +203,79 @@ Fresh Wall Digital Signage`;
     html,
   });
 }
+
+/**
+ * Send password reset email with reset link
+ */
+export async function sendPasswordResetEmail(
+  to: string,
+  name: string,
+  resetUrl: string,
+): Promise<void> {
+  const provider = getEmailProvider();
+  
+  const text = `Hi ${name},
+
+We received a request to reset your password for your Fresh Wall account.
+
+Click the link below to reset your password:
+
+${resetUrl}
+
+This link will expire in 1 hour.
+
+If you didn't request a password reset, you can safely ignore this email.
+
+---
+Fresh Wall Digital Signage`;
+
+  const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+  <h1 style="color: #0f172a; font-size: 24px; margin-bottom: 20px;">Reset Your Password</h1>
+  
+  <p style="margin-bottom: 16px;">Hi ${name},</p>
+  
+  <p style="margin-bottom: 16px;">We received a request to reset your password for your Fresh Wall account.</p>
+  
+  <p style="margin-bottom: 24px;">Click the button below to reset your password:</p>
+  
+  <div style="text-align: center; margin: 32px 0;">
+    <a href="${resetUrl}" 
+       style="display: inline-block; background-color: #0f172a; color: white; padding: 12px 32px; text-decoration: none; border-radius: 6px; font-weight: 500;">
+      Reset Password
+    </a>
+  </div>
+  
+  <p style="color: #64748b; font-size: 14px; margin-bottom: 16px;">
+    Or copy and paste this link into your browser:<br>
+    <a href="${resetUrl}" style="color: #0ea5e9; word-break: break-all;">${resetUrl}</a>
+  </p>
+  
+  <p style="color: #64748b; font-size: 14px; margin-bottom: 16px;">
+    This link will expire in 1 hour.
+  </p>
+  
+  <p style="color: #94a3b8; font-size: 13px; margin-top: 32px; padding-top: 16px; border-top: 1px solid #e2e8f0;">
+    If you didn't request a password reset, you can safely ignore this email.
+  </p>
+  
+  <p style="color: #94a3b8; font-size: 13px; margin-top: 8px;">
+    ---<br>
+    Fresh Wall Digital Signage
+  </p>
+</body>
+</html>`;
+
+  await provider.sendEmail({
+    to,
+    subject: "Reset your Fresh Wall password",
+    text,
+    html,
+  });
+}

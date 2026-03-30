@@ -390,3 +390,24 @@ export function isAccountOlderThan7Days(createdAt: string): boolean {
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
   return accountCreated < sevenDaysAgo;
 }
+
+// ==================== Password Reset ====================
+
+/**
+ * Generate a random reset token (32 bytes = 64 hex chars)
+ */
+export function generateResetToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Get reset token expiry time (1 hour from now)
+ */
+export function getResetTokenExpiry(): string {
+  const expiry = new Date();
+  expiry.setHours(expiry.getHours() + 1);
+  return expiry.toISOString();
+}

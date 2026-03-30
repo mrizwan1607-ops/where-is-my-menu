@@ -12,13 +12,20 @@ interface RateLimitResult {
   retryAfterSeconds?: number;
 }
 
-const WINDOW_SECONDS = 900; // 15 minutes
+interface RateLimitOptions {
+  maxAttempts?: number;
+  windowMinutes?: number;
+}
+
+const DEFAULT_WINDOW_MINUTES = 15;
 const MAX_ATTEMPTS_LOGIN = 5;
 const MAX_ATTEMPTS_REGISTER = 3;
+const MAX_ATTEMPTS_FORGOT_PASSWORD = 3;
 
 const LIMITS: Record<string, number> = {
   login: MAX_ATTEMPTS_LOGIN,
   register: MAX_ATTEMPTS_REGISTER,
+  "forgot-password": MAX_ATTEMPTS_FORGOT_PASSWORD,
 };
 
 /**
@@ -40,10 +47,14 @@ export async function checkRateLimit(
   db: D1Database,
   key: string,
   endpoint: string,
+  options: RateLimitOptions = {},
 ): Promise<RateLimitResult> {
-  const maxAttempts = LIMITS[endpoint] ?? MAX_ATTEMPTS_LOGIN;
+  const maxAttempts = options.maxAttempts ?? LIMITS[endpoint] ?? MAX_ATTEMPTS_LOGIN;
+  const windowMinutes = options.windowMinutes ?? DEFAULT_WINDOW_MINUTES;
+  const windowSeconds = windowMinutes * 60;
+  
   const windowStart = new Date(
-    Date.now() - WINDOW_SECONDS * 1000,
+    Date.now() - windowSeconds * 1000,
   ).toISOString();
 
   // Count recent failed attempts
@@ -68,11 +79,11 @@ export async function checkRateLimit(
     const retryAfterSeconds = oldest
       ? Math.ceil(
           (new Date(oldest.attempted_at).getTime() +
-            WINDOW_SECONDS * 1000 -
+            windowSeconds * 1000 -
             Date.now()) /
             1000,
         )
-      : WINDOW_SECONDS;
+      : windowSeconds;
 
     return {
       allowed: false,
@@ -105,7 +116,7 @@ export async function recordRateLimitHit(
   // Cleanup old entries (1% chance per request to avoid doing it every time)
   if (Math.random() < 0.01) {
     const windowStart = new Date(
-      Date.now() - WINDOW_SECONDS * 1000,
+      Date.now() - DEFAULT_WINDOW_MINUTES * 60 * 1000,
     ).toISOString();
     await db
       .prepare("DELETE FROM rate_limits WHERE attempted_at < ?")

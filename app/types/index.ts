@@ -20,6 +20,8 @@ export interface User {
   email_verified: number;
   verification_token_hash: string | null;
   verification_token_expires_at: string | null;
+  reset_token_hash: string | null;
+  reset_token_expires_at: string | null;
   created_at: string;
 }
 
