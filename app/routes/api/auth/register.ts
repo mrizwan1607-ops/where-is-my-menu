@@ -1,6 +1,7 @@
 import type { Route } from "./+types/register";
-import { hashPassword, signJWT, setAuthCookie, generateId } from "~/lib/auth";
+import { hashPassword, signJWT, setAuthCookie, generateId, generateVerificationToken, hashToken, getTokenExpiry } from "~/lib/auth";
 import { checkRateLimit, getRateLimitKey, recordRateLimitHit } from "~/lib/rate-limit";
+import { sendVerificationEmail } from "~/lib/email";
 
 interface RegisterRequest {
   email: string;
@@ -78,12 +79,22 @@ export async function action({ request, context }: Route.ActionArgs) {
   const userId = generateId();
   const passwordHash = await hashPassword(password);
 
+  // Generate verification token
+  const verificationToken = generateVerificationToken();
+  const tokenHash = await hashToken(verificationToken);
+  const tokenExpiry = getTokenExpiry();
+
   await db
     .prepare(
-      "INSERT INTO users (id, tenant_id, email, password_hash, name, role) VALUES (?, ?, ?, ?, ?, ?)"
+      "INSERT INTO users (id, tenant_id, email, password_hash, name, role, email_verified, verification_token_hash, verification_token_expires_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)"
     )
-    .bind(userId, tenantId, email.toLowerCase(), passwordHash, name, "owner")
+    .bind(userId, tenantId, email.toLowerCase(), passwordHash, name, "owner", tokenHash, tokenExpiry)
     .run();
+
+  // Send verification email
+  const url = new URL(request.url);
+  const verificationUrl = `${url.protocol}//${url.host}/api/auth/verify?token=${verificationToken}`;
+  await sendVerificationEmail(email.toLowerCase(), name, verificationUrl);
 
   // Generate JWT
   const jwtSecret = context.cloudflare.env.JWT_SECRET;
@@ -114,6 +125,7 @@ export async function action({ request, context }: Route.ActionArgs) {
         name,
         tenantId,
         role: "owner",
+        emailVerified: false,
       },
       tenant: {
         id: tenantId,

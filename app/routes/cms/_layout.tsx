@@ -8,6 +8,8 @@ interface User {
   name: string;
   tenantId: string;
   role: string;
+  emailVerified?: boolean;
+  createdAt?: string;
 }
 
 interface AuthState {
@@ -23,6 +25,10 @@ export default function CMSLayout() {
     tenant: null,
     loading: true,
   });
+  const [sendingVerification, setSendingVerification] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -47,6 +53,26 @@ export default function CMSLayout() {
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     navigate("/login");
+  };
+
+  const handleResendVerification = async () => {
+    setSendingVerification(true);
+    setVerificationMessage(null);
+    try {
+      const response = await fetch("/api/auth/send-verification", {
+        method: "POST",
+      });
+      if (response.ok) {
+        setVerificationMessage("Verification email sent! Check your inbox.");
+      } else {
+        const data = await response.json();
+        setVerificationMessage(data.error || "Failed to send email");
+      }
+    } catch {
+      setVerificationMessage("Failed to send email. Please try again.");
+    } finally {
+      setSendingVerification(false);
+    }
   };
 
   if (auth.loading) {
@@ -281,6 +307,52 @@ export default function CMSLayout() {
 
       {/* Main content */}
       <main className="flex-1 overflow-auto">
+        {/* Email verification banner */}
+        {auth.user && auth.user.emailVerified === false && (
+          <div className="bg-amber-50 border-b border-amber-200 px-6 py-3">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <svg
+                  className="w-5 h-5 text-amber-600 flex-shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                  />
+                </svg>
+                <div>
+                  <p className="text-sm font-medium text-amber-900">
+                    Please verify your email address
+                  </p>
+                  <p className="text-xs text-amber-700 mt-0.5">
+                    Check your inbox for a verification link. Unverified
+                    accounts lose access after 7 days.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {verificationMessage && (
+                  <p className="text-xs text-amber-700 mr-2">
+                    {verificationMessage}
+                  </p>
+                )}
+                <button
+                  onClick={handleResendVerification}
+                  disabled={sendingVerification}
+                  className="px-4 py-1.5 text-xs font-medium text-amber-900 bg-amber-100 hover:bg-amber-200 disabled:opacity-50 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap"
+                >
+                  {sendingVerification ? "Sending..." : "Resend Email"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <Outlet context={{ user: auth.user, tenant: auth.tenant }} />
       </main>
     </div>

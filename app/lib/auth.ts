@@ -346,3 +346,47 @@ export function generateId(): string {
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
+
+// ==================== Email Verification ====================
+
+/**
+ * Generate a random verification token (32 bytes = 64 hex chars)
+ */
+export function generateVerificationToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Hash a verification token using SHA-256
+ */
+export async function hashToken(token: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(token);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+  const hashArray = new Uint8Array(hashBuffer);
+  return Array.from(hashArray)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Get token expiry time (24 hours from now)
+ */
+export function getTokenExpiry(): string {
+  const expiry = new Date();
+  expiry.setHours(expiry.getHours() + 24);
+  return expiry.toISOString();
+}
+
+/**
+ * Check if user account is older than 7 days
+ */
+export function isAccountOlderThan7Days(createdAt: string): boolean {
+  const accountCreated = new Date(createdAt);
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  return accountCreated < sevenDaysAgo;
+}

@@ -17,6 +17,9 @@ export interface User {
   password_hash: string;
   name: string;
   role: "owner" | "admin" | "member";
+  email_verified: number;
+  verification_token_hash: string | null;
+  verification_token_expires_at: string | null;
   created_at: string;
 }
 
@@ -37,6 +40,7 @@ export interface AuthContext {
     name: string;
     tenantId: string;
     role: string;
+    emailVerified: boolean;
   };
 }
 

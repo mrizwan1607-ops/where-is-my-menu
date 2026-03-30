@@ -14,15 +14,25 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   try {
     const { user } = await requireAuth(request, jwtSecret);
 
-    // Get tenant info
+    // Get full user info from database to get email_verified status
     const db = context.cloudflare.env.DB;
+    const dbUser = await db
+      .prepare("SELECT email_verified, created_at FROM users WHERE id = ?")
+      .bind(user.id)
+      .first<{ email_verified: number; created_at: string }>();
+
+    // Get tenant info
     const tenant = await db
       .prepare("SELECT * FROM tenants WHERE id = ?")
       .bind(user.tenantId)
       .first<Tenant>();
 
     return Response.json({
-      user,
+      user: {
+        ...user,
+        emailVerified: dbUser?.email_verified === 1,
+        createdAt: dbUser?.created_at,
+      },
       tenant: tenant ? { id: tenant.id, name: tenant.name } : null,
     });
   } catch (error) {
