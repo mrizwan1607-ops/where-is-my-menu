@@ -32,6 +32,7 @@ export default function MediaLibrary({ loaderData }: Route.ComponentProps) {
   const { media } = loaderData;
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const revalidator = useRevalidator();
 
@@ -39,6 +40,7 @@ export default function MediaLibrary({ loaderData }: Route.ComponentProps) {
     if (!files || files.length === 0) return;
 
     setUploading(true);
+    setStorageWarning(null);
     try {
       for (const file of Array.from(files)) {
         const formData = new FormData();
@@ -52,6 +54,12 @@ export default function MediaLibrary({ loaderData }: Route.ComponentProps) {
         if (!response.ok) {
           const error = await response.json();
           alert(`Failed to upload ${file.name}: ${error.error}`);
+        } else {
+          // Check for storage warning header
+          const warning = response.headers.get("X-Storage-Warning");
+          if (warning) {
+            setStorageWarning(warning);
+          }
         }
       }
       revalidator.revalidate();
@@ -83,6 +91,55 @@ export default function MediaLibrary({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="p-8">
+      {/* Storage Warning Banner */}
+      {storageWarning && (
+        <div
+          className={`mb-6 rounded-lg border p-4 flex items-start gap-3 ${
+            storageWarning === "over_limit"
+              ? "bg-red-50 border-red-200 text-red-800"
+              : "bg-yellow-50 border-yellow-200 text-yellow-800"
+          }`}
+        >
+          <svg
+            className="w-5 h-5 mt-0.5 flex-shrink-0"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+            />
+          </svg>
+          <div className="flex-1">
+            <p className="font-medium">
+              {storageWarning === "over_limit"
+                ? "Storage Limit Exceeded"
+                : "Storage Limit Warning"}
+            </p>
+            <p className="text-sm mt-1">
+              {storageWarning === "over_limit"
+                ? "You have exceeded your storage quota. Please delete some files or contact support to upgrade your plan."
+                : "You are approaching your storage quota (over 80% used). Consider deleting unused files or upgrading your plan."}
+            </p>
+          </div>
+          <button
+            onClick={() => setStorageWarning(null)}
+            className="text-current hover:opacity-70 transition-opacity"
+          >
+            <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+              <path
+                fillRule="evenodd"
+                d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                clipRule="evenodd"
+              />
+            </svg>
+          </button>
+        </div>
+      )}
+
       {/* Header */}
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-slate-900">Media Library</h1>

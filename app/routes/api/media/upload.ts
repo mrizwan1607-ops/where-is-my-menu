@@ -1,6 +1,10 @@
 import type { Route } from "./+types/upload";
 import { requireAuth } from "~/lib/auth";
-import { createMedia, incrementTenantStorage } from "~/lib/db";
+import {
+  createMedia,
+  incrementTenantStorage,
+  getTenantStorageUsage,
+} from "~/lib/db";
 import {
   validateFile,
   getMediaType,
@@ -48,6 +52,21 @@ export async function action({ request, context }: Route.ActionArgs) {
     return Response.json({ error: "Invalid file type" }, { status: 400 });
   }
 
+  // Check storage quota
+  const db = context.cloudflare.env.DB;
+  const { storage_used_bytes, storage_limit_bytes } =
+    await getTenantStorageUsage(db, tenantId);
+
+  const newUsage = storage_used_bytes + file.size;
+  const usagePercent = (newUsage / storage_limit_bytes) * 100;
+
+  let storageWarning: string | null = null;
+  if (usagePercent > 100) {
+    storageWarning = "over_limit";
+  } else if (usagePercent > 80) {
+    storageWarning = "approaching_limit";
+  }
+
   // Generate unique key with tenant prefix and upload to R2
   const objectKey = `${tenantId}/${generateObjectKey(file.name)}`;
   const bucket = context.cloudflare.env.MEDIA_BUCKET;
@@ -60,7 +79,6 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
 
   // Create database record
-  const db = context.cloudflare.env.DB;
   const mediaId = crypto.randomUUID();
 
   try {
@@ -76,7 +94,13 @@ export async function action({ request, context }: Route.ActionArgs) {
     // Update tenant storage counter
     await incrementTenantStorage(db, tenantId, file.size);
 
-    return Response.json({ media }, { status: 201 });
+    // Return response with storage warning header if applicable
+    const headers: HeadersInit = {};
+    if (storageWarning) {
+      headers["X-Storage-Warning"] = storageWarning;
+    }
+
+    return Response.json({ media }, { status: 201, headers });
   } catch (error) {
     console.error("Database error:", error);
     // Try to clean up the uploaded file
