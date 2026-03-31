@@ -42,5 +42,23 @@
       "tag": "v1",
       "new_sqlite_classes": ["PairingDO", "ScreenConnectionDO"]
     }
-  ]
+  ],
+  "env": {
+    "staging": {
+      "name": "fresh-wall-staging",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "signage-db-staging",
+          "database_id": "STAGING_DB_ID_PLACEHOLDER"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "bucket_name": "signage-media-staging",
+          "binding": "MEDIA_BUCKET"
+        }
+      ]
+    }
+  }
 }
