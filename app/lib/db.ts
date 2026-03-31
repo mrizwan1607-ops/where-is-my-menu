@@ -517,13 +517,674 @@ export async function markStaleScreensOffline(
 ): Promise<number> {
   const result = await db
     .prepare(
-      `UPDATE screens 
-       SET status = 'offline' 
-       WHERE status = 'online' 
-       AND last_ping IS NOT NULL 
+      `UPDATE screens
+       SET status = 'offline'
+       WHERE status = 'online'
+       AND last_ping IS NOT NULL
        AND last_ping < datetime('now', '-' || ? || ' minutes')`
     )
     .bind(staleThresholdMinutes)
     .run();
   return result.meta.changes;
+}
+
+// ============================
+// Super Admin Query Functions
+// ============================
+
+// --- Admin Tenant Queries ---
+
+export interface AdminTenantRow {
+  id: string;
+  name: string;
+  plan_id: string | null;
+  plan_name: string | null;
+  status: string;
+  storage_used_bytes: number;
+  storage_limit_bytes: number;
+  screen_limit_override: number | null;
+  media_limit_override: number | null;
+  created_at: string;
+  user_count: number;
+  screen_count: number;
+  screen_online_count: number;
+}
+
+export async function listTenantsAdmin(
+  db: D1Database,
+  opts: {
+    page: number;
+    limit: number;
+    search?: string;
+    status?: string;
+    plan?: string;
+  }
+): Promise<PaginatedResult<AdminTenantRow>> {
+  const { page, limit, search, status, plan } = opts;
+  const offset = (page - 1) * limit;
+
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+
+  if (search) {
+    conditions.push(`(t.name LIKE ? OR t.id IN (SELECT tenant_id FROM users WHERE email LIKE ?))`);
+    params.push(`%${search}%`, `%${search}%`);
+  }
+  if (status) {
+    conditions.push(`t.status = ?`);
+    params.push(status);
+  }
+  if (plan) {
+    conditions.push(`t.plan_id = ?`);
+    params.push(plan);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+  const countQuery = `SELECT COUNT(*) as count FROM tenants t ${whereClause}`;
+  const countResult = await db
+    .prepare(countQuery)
+    .bind(...params)
+    .first<{ count: number }>();
+  const total = countResult?.count ?? 0;
+
+  const dataQuery = `
+    SELECT
+      t.id,
+      t.name,
+      t.plan_id,
+      p.name as plan_name,
+      COALESCE(t.status, 'active') as status,
+      t.storage_used_bytes,
+      t.storage_limit_bytes,
+      t.screen_limit_override,
+      t.media_limit_override,
+      t.created_at,
+      (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id) as user_count,
+      (SELECT COUNT(*) FROM screens s WHERE s.tenant_id = t.id) as screen_count,
+      (SELECT COUNT(*) FROM screens s WHERE s.tenant_id = t.id AND s.status = 'online') as screen_online_count
+    FROM tenants t
+    LEFT JOIN plans p ON t.plan_id = p.id
+    ${whereClause}
+    ORDER BY t.created_at DESC
+    LIMIT ? OFFSET ?
+  `;
+
+  const dataResult = await db
+    .prepare(dataQuery)
+    .bind(...params, limit, offset)
+    .all<AdminTenantRow>();
+
+  return {
+    data: dataResult.results,
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  };
+}
+
+export interface AdminTenantDetail {
+  id: string;
+  name: string;
+  plan_id: string | null;
+  plan_name: string | null;
+  status: string;
+  storage_used_bytes: number;
+  storage_limit_bytes: number;
+  screen_limit_override: number | null;
+  media_limit_override: number | null;
+  created_at: string;
+  users: Array<{
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    email_verified: number;
+    is_super_admin: number;
+    created_at: string;
+  }>;
+  screen_count: number;
+  screen_online_count: number;
+  media_count: number;
+  playlist_count: number;
+}
+
+export async function getTenantDetailAdmin(
+  db: D1Database,
+  tenantId: string
+): Promise<AdminTenantDetail | null> {
+  const tenant = await db
+    .prepare(
+      `SELECT t.*, p.name as plan_name
+       FROM tenants t
+       LEFT JOIN plans p ON t.plan_id = p.id
+       WHERE t.id = ?`
+    )
+    .bind(tenantId)
+    .first<{
+      id: string;
+      name: string;
+      plan_id: string | null;
+      plan_name: string | null;
+      status: string;
+      storage_used_bytes: number;
+      storage_limit_bytes: number;
+      screen_limit_override: number | null;
+      media_limit_override: number | null;
+      created_at: string;
+    }>();
+
+  if (!tenant) return null;
+
+  const [usersResult, screenStats, mediaCount, playlistCount] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, email, name, role, email_verified, is_super_admin, created_at
+         FROM users WHERE tenant_id = ? ORDER BY created_at ASC`
+      )
+      .bind(tenantId)
+      .all<{
+        id: string;
+        email: string;
+        name: string;
+        role: string;
+        email_verified: number;
+        is_super_admin: number;
+        created_at: string;
+      }>(),
+    db
+      .prepare(
+        `SELECT
+           COUNT(*) as total,
+           SUM(CASE WHEN status = 'online' THEN 1 ELSE 0 END) as online
+         FROM screens WHERE tenant_id = ?`
+      )
+      .bind(tenantId)
+      .first<{ total: number; online: number }>(),
+    db
+      .prepare(`SELECT COUNT(*) as count FROM media WHERE tenant_id = ?`)
+      .bind(tenantId)
+      .first<{ count: number }>(),
+    db
+      .prepare(`SELECT COUNT(*) as count FROM playlists WHERE tenant_id = ?`)
+      .bind(tenantId)
+      .first<{ count: number }>(),
+  ]);
+
+  return {
+    ...tenant,
+    status: tenant.status ?? "active",
+    users: usersResult.results,
+    screen_count: screenStats?.total ?? 0,
+    screen_online_count: screenStats?.online ?? 0,
+    media_count: mediaCount?.count ?? 0,
+    playlist_count: playlistCount?.count ?? 0,
+  };
+}
+
+export async function updateTenantAdmin(
+  db: D1Database,
+  tenantId: string,
+  updates: {
+    status?: string;
+    planId?: string;
+    storageLimitOverride?: number;
+    screenLimitOverride?: number | null;
+    mediaLimitOverride?: number | null;
+    name?: string;
+  }
+): Promise<boolean> {
+  const fields: string[] = [];
+  const values: unknown[] = [];
+
+  if (updates.status !== undefined) {
+    fields.push("status = ?");
+    values.push(updates.status);
+  }
+  if (updates.planId !== undefined) {
+    fields.push("plan_id = ?");
+    values.push(updates.planId);
+  }
+  if (updates.storageLimitOverride !== undefined) {
+    fields.push("storage_limit_bytes = ?");
+    values.push(updates.storageLimitOverride);
+  }
+  if (updates.screenLimitOverride !== undefined) {
+    fields.push("screen_limit_override = ?");
+    values.push(updates.screenLimitOverride);
+  }
+  if (updates.mediaLimitOverride !== undefined) {
+    fields.push("media_limit_override = ?");
+    values.push(updates.mediaLimitOverride);
+  }
+  if (updates.name !== undefined) {
+    fields.push("name = ?");
+    values.push(updates.name);
+  }
+
+  if (fields.length === 0) return false;
+
+  // First check if the tenant exists
+  const tenant = await db
+    .prepare("SELECT id FROM tenants WHERE id = ?")
+    .bind(tenantId)
+    .first();
+  if (!tenant) return false;
+
+  values.push(tenantId);
+  await db
+    .prepare(`UPDATE tenants SET ${fields.join(", ")} WHERE id = ?`)
+    .bind(...values)
+    .run();
+  return true;
+}
+
+export async function deleteTenantAdmin(
+  db: D1Database,
+  tenantId: string
+): Promise<{ mediaR2Keys: string[] }> {
+  // Get all R2 keys for media belonging to this tenant (for R2 cleanup)
+  const mediaResult = await db
+    .prepare(`SELECT r2_object_key FROM media WHERE tenant_id = ?`)
+    .bind(tenantId)
+    .all<{ r2_object_key: string }>();
+  const mediaR2Keys = mediaResult.results.map((m) => m.r2_object_key);
+
+  // Delete in order respecting foreign keys
+  await db
+    .prepare(
+      `DELETE FROM playlist_items WHERE playlist_id IN (SELECT id FROM playlists WHERE tenant_id = ?)`
+    )
+    .bind(tenantId)
+    .run();
+  await db
+    .prepare(`DELETE FROM playlists WHERE tenant_id = ?`)
+    .bind(tenantId)
+    .run();
+  await db
+    .prepare(`DELETE FROM media WHERE tenant_id = ?`)
+    .bind(tenantId)
+    .run();
+  await db
+    .prepare(`DELETE FROM screens WHERE tenant_id = ?`)
+    .bind(tenantId)
+    .run();
+  await db
+    .prepare(`DELETE FROM users WHERE tenant_id = ?`)
+    .bind(tenantId)
+    .run();
+  await db
+    .prepare(`DELETE FROM tenants WHERE id = ?`)
+    .bind(tenantId)
+    .run();
+
+  return { mediaR2Keys };
+}
+
+export async function createTenantAdmin(
+  db: D1Database,
+  data: {
+    tenantId: string;
+    name: string;
+    planId: string;
+    adminUserId: string;
+    adminEmail: string;
+    adminPasswordHash: string;
+    adminName: string;
+  }
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO tenants (id, name, plan_id, status) VALUES (?, ?, ?, 'active')`
+    )
+    .bind(data.tenantId, data.name, data.planId)
+    .run();
+
+  await db
+    .prepare(
+      `INSERT INTO users (id, tenant_id, email, password_hash, name, role, email_verified, is_super_admin)
+       VALUES (?, ?, ?, ?, ?, 'owner', 1, 0)`
+    )
+    .bind(
+      data.adminUserId,
+      data.tenantId,
+      data.adminEmail.toLowerCase(),
+      data.adminPasswordHash,
+      data.adminName
+    )
+    .run();
+}
+
+export async function resetUserPasswordAdmin(
+  db: D1Database,
+  userId: string,
+  tempPasswordHash: string
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE users SET password_hash = ?, force_password_change = 1 WHERE id = ?`
+    )
+    .bind(tempPasswordHash, userId)
+    .run();
+  return result.meta.changes > 0;
+}
+
+export async function forceLogoutUserAdmin(
+  db: D1Database,
+  userId: string
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE users SET jwt_invalidated_before = datetime('now') WHERE id = ?`
+    )
+    .bind(userId)
+    .run();
+  return result.meta.changes > 0;
+}
+
+// --- Admin Screen Queries ---
+
+export interface AdminScreenRow {
+  id: string;
+  name: string;
+  tenant_id: string;
+  tenant_name: string;
+  status: string;
+  last_ping: string | null;
+  assigned_playlist_id: string | null;
+  playlist_name: string | null;
+  created_at: string;
+}
+
+export async function listAllScreensAdmin(
+  db: D1Database,
+  opts: {
+    page: number;
+    limit: number;
+    search?: string;
+    status?: string;
+    tenantId?: string;
+  }
+): Promise<PaginatedResult<AdminScreenRow>> {
+  const { page, limit, search, status, tenantId } = opts;
+  const offset = (page - 1) * limit;
+
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+
+  if (search) {
+    conditions.push(`(s.name LIKE ? OR t.name LIKE ?)`);
+    params.push(`%${search}%`, `%${search}%`);
+  }
+  if (status) {
+    conditions.push(`s.status = ?`);
+    params.push(status);
+  }
+  if (tenantId) {
+    conditions.push(`s.tenant_id = ?`);
+    params.push(tenantId);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+  const countResult = await db
+    .prepare(
+      `SELECT COUNT(*) as count FROM screens s JOIN tenants t ON s.tenant_id = t.id ${whereClause}`
+    )
+    .bind(...params)
+    .first<{ count: number }>();
+  const total = countResult?.count ?? 0;
+
+  const dataResult = await db
+    .prepare(
+      `SELECT s.*, t.name as tenant_name, p.name as playlist_name
+       FROM screens s
+       JOIN tenants t ON s.tenant_id = t.id
+       LEFT JOIN playlists p ON s.assigned_playlist_id = p.id
+       ${whereClause}
+       ORDER BY s.last_ping DESC NULLS LAST, s.created_at DESC
+       LIMIT ? OFFSET ?`
+    )
+    .bind(...params, limit, offset)
+    .all<AdminScreenRow>();
+
+  return {
+    data: dataResult.results,
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  };
+}
+
+// --- Platform Stats ---
+
+export interface PlatformStats {
+  totalTenants: number;
+  totalUsers: number;
+  totalScreens: number;
+  screensOnline: number;
+  totalMedia: number;
+  totalStorageBytes: number;
+  activeSessions: number;
+  recentRegistrations: Array<{
+    id: string;
+    email: string;
+    name: string;
+    tenant_name: string;
+    created_at: string;
+  }>;
+  screenActivity: Array<{
+    id: string;
+    name: string;
+    tenant_name: string;
+    status: string;
+    last_ping: string | null;
+  }>;
+}
+
+export async function getPlatformStats(
+  db: D1Database
+): Promise<PlatformStats> {
+  const [tenants, users, screens, media, storage, activeSessions] =
+    await Promise.all([
+      db
+        .prepare(`SELECT COUNT(*) as count FROM tenants`)
+        .first<{ count: number }>(),
+      db
+        .prepare(`SELECT COUNT(*) as count FROM users`)
+        .first<{ count: number }>(),
+      db
+        .prepare(
+          `SELECT COUNT(*) as total, SUM(CASE WHEN status = 'online' THEN 1 ELSE 0 END) as online FROM screens`
+        )
+        .first<{ total: number; online: number }>(),
+      db
+        .prepare(`SELECT COUNT(*) as count FROM media`)
+        .first<{ count: number }>(),
+      db
+        .prepare(
+          `SELECT COALESCE(SUM(storage_used_bytes), 0) as total FROM tenants`
+        )
+        .first<{ total: number }>(),
+      db
+        .prepare(
+          `SELECT COUNT(*) as count FROM users WHERE created_at > datetime('now', '-24 hours')`
+        )
+        .first<{ count: number }>(),
+    ]);
+
+  return {
+    totalTenants: tenants?.count ?? 0,
+    totalUsers: users?.count ?? 0,
+    totalScreens: screens?.total ?? 0,
+    screensOnline: screens?.online ?? 0,
+    totalMedia: media?.count ?? 0,
+    totalStorageBytes: storage?.total ?? 0,
+    activeSessions: activeSessions?.count ?? 0,
+    recentRegistrations: [],
+    screenActivity: [],
+  };
+}
+
+export async function getRecentRegistrations(
+  db: D1Database,
+  limit: number = 10
+): Promise<
+  Array<{
+    id: string;
+    email: string;
+    name: string;
+    tenant_name: string;
+    created_at: string;
+  }>
+> {
+  const result = await db
+    .prepare(
+      `SELECT u.id, u.email, u.name, t.name as tenant_name, u.created_at
+       FROM users u
+       JOIN tenants t ON u.tenant_id = t.id
+       ORDER BY u.created_at DESC
+       LIMIT ?`
+    )
+    .bind(limit)
+    .all<{
+      id: string;
+      email: string;
+      name: string;
+      tenant_name: string;
+      created_at: string;
+    }>();
+  return result.results;
+}
+
+export async function getScreenActivity(
+  db: D1Database,
+  limit: number = 10
+): Promise<
+  Array<{
+    id: string;
+    name: string;
+    tenant_name: string;
+    status: string;
+    last_ping: string | null;
+  }>
+> {
+  const result = await db
+    .prepare(
+      `SELECT s.id, s.name, t.name as tenant_name, s.status, s.last_ping
+       FROM screens s
+       JOIN tenants t ON s.tenant_id = t.id
+       WHERE s.last_ping IS NOT NULL
+       ORDER BY s.last_ping DESC
+       LIMIT ?`
+    )
+    .bind(limit)
+    .all<{
+      id: string;
+      name: string;
+      tenant_name: string;
+      status: string;
+      last_ping: string | null;
+    }>();
+  return result.results;
+}
+
+// --- Plan Queries ---
+
+export interface PlanRow {
+  id: string;
+  name: string;
+  storage_limit_bytes: number;
+  screen_limit: number;
+  media_limit: number;
+  user_limit: number;
+  created_at: string;
+  tenant_count: number;
+}
+
+export async function listPlansAdmin(
+  db: D1Database
+): Promise<PlanRow[]> {
+  const result = await db
+    .prepare(
+      `SELECT p.*,
+              (SELECT COUNT(*) FROM tenants t WHERE t.plan_id = p.id) as tenant_count
+       FROM plans p
+       ORDER BY p.storage_limit_bytes ASC`
+    )
+    .all<PlanRow>();
+  return result.results;
+}
+
+export async function updatePlanAdmin(
+  db: D1Database,
+  planId: string,
+  updates: {
+    storageLimitBytes?: number;
+    screenLimit?: number;
+    mediaLimit?: number;
+    userLimit?: number;
+    name?: string;
+  }
+): Promise<boolean> {
+  const fields: string[] = [];
+  const values: unknown[] = [];
+
+  if (updates.storageLimitBytes !== undefined) {
+    fields.push("storage_limit_bytes = ?");
+    values.push(updates.storageLimitBytes);
+  }
+  if (updates.screenLimit !== undefined) {
+    fields.push("screen_limit = ?");
+    values.push(updates.screenLimit);
+  }
+  if (updates.mediaLimit !== undefined) {
+    fields.push("media_limit = ?");
+    values.push(updates.mediaLimit);
+  }
+  if (updates.userLimit !== undefined) {
+    fields.push("user_limit = ?");
+    values.push(updates.userLimit);
+  }
+  if (updates.name !== undefined) {
+    fields.push("name = ?");
+    values.push(updates.name);
+  }
+
+  if (fields.length === 0) return false;
+
+  values.push(planId);
+  const result = await db
+    .prepare(`UPDATE plans SET ${fields.join(", ")} WHERE id = ?`)
+    .bind(...values)
+    .run();
+  return result.meta.changes > 0;
+}
+
+export async function createPlanAdmin(
+  db: D1Database,
+  plan: {
+    id: string;
+    name: string;
+    storageLimitBytes: number;
+    screenLimit: number;
+    mediaLimit: number;
+    userLimit: number;
+  }
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO plans (id, name, storage_limit_bytes, screen_limit, media_limit, user_limit) VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      plan.id,
+      plan.name,
+      plan.storageLimitBytes,
+      plan.screenLimit,
+      plan.mediaLimit,
+      plan.userLimit
+    )
+    .run();
 }

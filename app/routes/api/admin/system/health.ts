@@ -5,7 +5,7 @@ import { logger } from "~/lib/logger";
 export async function loader({ request, context }: Route.LoaderArgs) {
   const startTime = Date.now();
   const jwtSecret = context.cloudflare.env.JWT_SECRET;
-  
+
   if (!jwtSecret) {
     logger.error("JWT_SECRET not configured", {
       route: "/api/admin/system/health",
@@ -17,46 +17,74 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   }
 
   try {
-    await requireSuperAdmin(request, jwtSecret);
-    
+    await requireSuperAdmin(request, jwtSecret, context.cloudflare.env.DB);
+
     const db = context.cloudflare.env.DB;
-    
-    // Basic database health check
+    const bucket = context.cloudflare.env.MEDIA_BUCKET;
+
+    // Database health check
     let dbStatus = "ok";
+    let dbLatencyMs = 0;
     try {
+      const dbStart = Date.now();
       await db.prepare("SELECT 1").first();
+      dbLatencyMs = Date.now() - dbStart;
     } catch {
       dbStatus = "error";
     }
-    
-    // TODO: Add more health checks (R2 storage, worker metrics, etc.)
+
+    // R2 storage health check
+    let r2Status = "ok";
+    let r2LatencyMs = 0;
+    try {
+      const r2Start = Date.now();
+      await bucket.list({ limit: 1 });
+      r2LatencyMs = Date.now() - r2Start;
+    } catch {
+      r2Status = "error";
+    }
+
+    // Workers runtime is healthy if we got this far
+    const workersStatus = "ok";
+
+    const overallStatus =
+      dbStatus === "ok" && r2Status === "ok" ? "healthy" : "unhealthy";
+
     const health = {
-      status: dbStatus === "ok" ? "healthy" : "unhealthy",
+      status: overallStatus,
       timestamp: new Date().toISOString(),
       checks: {
-        database: dbStatus,
-        storage: "ok", // Placeholder
-        api: "ok",
+        database: {
+          status: dbStatus,
+          latency_ms: dbLatencyMs,
+        },
+        storage: {
+          status: r2Status,
+          latency_ms: r2LatencyMs,
+        },
+        workers: {
+          status: workersStatus,
+        },
       },
-      uptime: process.uptime ? Math.floor(process.uptime()) : 0,
+      response_time_ms: Date.now() - startTime,
     };
-    
+
     logger.info("System health checked", {
       route: "/api/admin/system/health",
       duration_ms: Date.now() - startTime,
       status: health.status,
     });
-    
+
     return Response.json(health);
   } catch (error) {
     if (error instanceof Response) return error;
-    
+
     logger.error("Failed to check system health", {
       route: "/api/admin/system/health",
       duration_ms: Date.now() - startTime,
       error: error instanceof Error ? error.message : String(error),
     });
-    
+
     return Response.json(
       {
         status: "error",

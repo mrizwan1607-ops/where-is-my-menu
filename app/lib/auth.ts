@@ -251,10 +251,14 @@ export function getAuthCookie(request: Request): string | null {
 /**
  * Require authentication for a request
  * Returns user context if valid, throws Response if not
+ *
+ * When a D1Database is provided, also checks jwt_invalidated_before
+ * to support admin-initiated force logout.
  */
 export async function requireAuth(
   request: Request,
   jwtSecret: string,
+  db?: D1Database,
 ): Promise<AuthContext> {
   const token = getAuthCookie(request);
 
@@ -272,6 +276,33 @@ export async function requireAuth(
       status: 401,
       headers: { "Content-Type": "application/json" },
     });
+  }
+
+  // Check if the token was issued before a forced invalidation
+  if (db) {
+    try {
+      const user = await db
+        .prepare("SELECT jwt_invalidated_before FROM users WHERE id = ?")
+        .bind(payload.sub)
+        .first<{ jwt_invalidated_before: string | null }>();
+
+      if (user?.jwt_invalidated_before) {
+        const invalidatedAt = new Date(user.jwt_invalidated_before + "Z").getTime() / 1000;
+        if (payload.iat <= invalidatedAt) {
+          throw new Response(
+            JSON.stringify({ error: "Session invalidated. Please log in again." }),
+            {
+              status: 401,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+        }
+      }
+    } catch (e) {
+      // If this is already a Response (our 401), re-throw it
+      if (e instanceof Response) throw e;
+      // Otherwise, the column might not exist yet (pre-migration), ignore gracefully
+    }
   }
 
   return {
@@ -342,8 +373,9 @@ export async function requireRole(
 export async function requireSuperAdmin(
   request: Request,
   jwtSecret: string,
+  db?: D1Database,
 ): Promise<AuthContext> {
-  const authContext = await requireAuth(request, jwtSecret);
+  const authContext = await requireAuth(request, jwtSecret, db);
 
   if (!authContext.user.isSuperAdmin) {
     throw new Response(
