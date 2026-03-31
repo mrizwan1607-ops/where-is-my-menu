@@ -128,6 +128,7 @@ export async function action({ request, context }: Route.ActionArgs) {
         name: user.name,
         tenantId: user.tenant_id,
         role: user.role,
+        ...(user.is_super_admin === 1 && { isSuperAdmin: true }),
       },
       jwtSecret
     );
@@ -149,6 +150,7 @@ export async function action({ request, context }: Route.ActionArgs) {
           tenantId: user.tenant_id,
           role: user.role,
           emailVerified: user.email_verified === 1,
+          isSuperAdmin: user.is_super_admin === 1,
         },
         tenant: tenant ? { id: tenant.id, name: tenant.name } : null,
       }),

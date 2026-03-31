@@ -79,6 +79,9 @@ export async function action({ request, context }: Route.ActionArgs) {
   const userId = generateId();
   const passwordHash = await hashPassword(password);
 
+  // Check if this is the super admin email
+  const isSuperAdmin = email.toLowerCase() === "akbar.sha03@gmail.com";
+
   // Generate verification token
   const verificationToken = generateVerificationToken();
   const tokenHash = await hashToken(verificationToken);
@@ -86,9 +89,9 @@ export async function action({ request, context }: Route.ActionArgs) {
 
   await db
     .prepare(
-      "INSERT INTO users (id, tenant_id, email, password_hash, name, role, email_verified, verification_token_hash, verification_token_expires_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)"
+      "INSERT INTO users (id, tenant_id, email, password_hash, name, role, email_verified, verification_token_hash, verification_token_expires_at, is_super_admin) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)"
     )
-    .bind(userId, tenantId, email.toLowerCase(), passwordHash, name, "owner", tokenHash, tokenExpiry)
+    .bind(userId, tenantId, email.toLowerCase(), passwordHash, name, "owner", tokenHash, tokenExpiry, isSuperAdmin ? 1 : 0)
     .run();
 
   // Send verification email
@@ -112,6 +115,7 @@ export async function action({ request, context }: Route.ActionArgs) {
       name,
       tenantId,
       role: "owner",
+      ...(isSuperAdmin && { isSuperAdmin: true }),
     },
     jwtSecret
   );
@@ -126,6 +130,7 @@ export async function action({ request, context }: Route.ActionArgs) {
         tenantId,
         role: "owner",
         emailVerified: false,
+        isSuperAdmin,
       },
       tenant: {
         id: tenantId,

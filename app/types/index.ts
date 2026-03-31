@@ -22,6 +22,7 @@ export interface User {
   verification_token_expires_at: string | null;
   reset_token_hash: string | null;
   reset_token_expires_at: string | null;
+  is_super_admin: number;
   created_at: string;
 }
 
@@ -31,6 +32,7 @@ export interface JWTPayload {
   name: string; // User display name
   tenantId: string; // Tenant ID for data scoping
   role: string; // User role (owner/admin/member)
+  isSuperAdmin?: boolean; // Super admin flag (platform-level access)
   iat: number; // Issued at
   exp: number; // Expiration
 }
@@ -42,7 +44,8 @@ export interface AuthContext {
     name: string;
     tenantId: string;
     role: string;
-    emailVerified: boolean;
+    emailVerified?: boolean;
+    isSuperAdmin?: boolean;
   };
 }
 

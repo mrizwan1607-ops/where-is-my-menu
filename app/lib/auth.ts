@@ -281,6 +281,7 @@ export async function requireAuth(
       name: payload.name,
       tenantId: payload.tenantId,
       role: payload.role,
+      isSuperAdmin: payload.isSuperAdmin || false,
     },
   };
 }
@@ -324,6 +325,30 @@ export async function requireRole(
     throw new Response(
       JSON.stringify({
         error: "Forbidden: insufficient permissions",
+      }),
+      {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+  }
+
+  return authContext;
+}
+
+/**
+ * Require super admin access for platform-level operations
+ */
+export async function requireSuperAdmin(
+  request: Request,
+  jwtSecret: string,
+): Promise<AuthContext> {
+  const authContext = await requireAuth(request, jwtSecret);
+
+  if (!authContext.user.isSuperAdmin) {
+    throw new Response(
+      JSON.stringify({
+        error: "Forbidden: super admin access required",
       }),
       {
         status: 403,
