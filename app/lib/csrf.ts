@@ -63,9 +63,11 @@ export function validateCsrf(request: Request): Response | null {
   }
 
   // Player API endpoints are called by Android/device clients (no cookies),
-  // not by browsers, so CSRF doesn't apply
+  // not by browsers, so CSRF doesn't apply.
+  // Auth endpoints (login, register, forgot-password, reset-password) are
+  // exempt because users may not have a CSRF cookie yet on their first visit.
   const url = new URL(request.url);
-  if (url.pathname.startsWith("/api/player/")) {
+  if (url.pathname.startsWith("/api/player/") || url.pathname.startsWith("/api/auth/")) {
     return null;
   }
 

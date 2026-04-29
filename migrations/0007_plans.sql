@@ -16,7 +16,9 @@ INSERT OR IGNORE INTO plans (id, name, storage_limit_bytes, screen_limit, media_
     ('enterprise', 'Enterprise', 107374182400, -1, -1, 25);
 
 -- Add plan_id to tenants (defaults to 'free')
-ALTER TABLE tenants ADD COLUMN plan_id TEXT DEFAULT 'free' REFERENCES plans(id);
+-- Note: REFERENCES not supported on ALTER TABLE ADD COLUMN with default in D1/SQLite.
+-- Foreign key enforced at application level (validated before update).
+ALTER TABLE tenants ADD COLUMN plan_id TEXT DEFAULT 'free';
 
 -- Add status to tenants
 ALTER TABLE tenants ADD COLUMN status TEXT DEFAULT 'active' CHECK(status IN ('active', 'suspended', 'deleted'));

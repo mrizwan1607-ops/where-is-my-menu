@@ -13,6 +13,18 @@ export default [
   // Auth routes
   route("login", "routes/login.tsx"),
   route("register", "routes/register.tsx"),
+  route("forgot-password", "routes/forgot-password.tsx"),
+  route("reset-password", "routes/reset-password.tsx"),
+
+  // Admin routes (super admin only)
+  layout("routes/admin/_layout.tsx", [
+    route("admin", "routes/admin/index.tsx"),
+    route("admin/tenants", "routes/admin/tenants/index.tsx"),
+    route("admin/tenants/:id", "routes/admin/tenants/$id.tsx"),
+    route("admin/screens", "routes/admin/screens.tsx"),
+    route("admin/system", "routes/admin/system.tsx"),
+    route("admin/plans", "routes/admin/plans.tsx"),
+  ]),
 
   // CMS routes
   layout("routes/cms/_layout.tsx", [
@@ -37,6 +49,25 @@ export default [
     route("auth/login", "routes/api/auth/login.ts"),
     route("auth/logout", "routes/api/auth/logout.ts"),
     route("auth/me", "routes/api/auth/me.ts"),
+
+    // Auth (additional)
+    route("auth/verify", "routes/api/auth/verify.ts"),
+    route("auth/forgot-password", "routes/api/auth/forgot-password.ts"),
+    route("auth/reset-password", "routes/api/auth/reset-password.ts"),
+    route("auth/send-verification", "routes/api/auth/send-verification.ts"),
+
+    // Admin
+    route("admin/tenants", "routes/api/admin/tenants/index.ts"),
+    route("admin/tenants/:id", "routes/api/admin/tenants/$id.ts"),
+    route("admin/tenants/:id/reset-password", "routes/api/admin/tenants/$id.reset-password.ts"),
+    route("admin/tenants/:id/force-logout", "routes/api/admin/tenants/$id.force-logout.ts"),
+    route("admin/screens", "routes/api/admin/screens.ts"),
+    route("admin/system/stats", "routes/api/admin/system/stats.ts"),
+    route("admin/system/health", "routes/api/admin/system/health.ts"),
+    route("admin/plans", "routes/api/admin/plans.ts"),
+
+    // Storage
+    route("storage", "routes/api/storage.ts"),
 
     // Media
     route("media", "routes/api/media/list.ts"),
