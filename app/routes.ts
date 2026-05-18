@@ -24,6 +24,8 @@ export default [
     route("admin/screens", "routes/admin/screens.tsx"),
     route("admin/system", "routes/admin/system.tsx"),
     route("admin/plans", "routes/admin/plans.tsx"),
+    route("admin/play-requests", "routes/admin/play-requests.tsx"),
+    route("admin/play-requests/:id", "routes/admin/play-requests.$id.tsx"),
   ]),
 
   // CMS routes
@@ -40,6 +42,14 @@ export default [
   layout("routes/player/_layout.tsx", [
     route("player", "routes/player/index.tsx"),
     route("player/pair", "routes/player/pair.tsx"),
+  ]),
+
+  // Ad Bidding - Public User Flow
+  ...prefix("bidding", [
+    route("", "routes/bidding/index.tsx"),
+    route(":id", "routes/bidding/$id.tsx"),
+    route(":id/preview", "routes/bidding/$id.preview.tsx"),
+    route(":id/submit", "routes/bidding/$id.submit.tsx"),
   ]),
 
   // API routes

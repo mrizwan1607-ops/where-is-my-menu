@@ -222,6 +222,33 @@ export default function CMSLayout() {
             </svg>
             Screens
           </NavLink>
+
+          <div className="pt-4 pb-1">
+            <p className="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+              Ad Management
+            </p>
+          </div>
+
+          <NavLink
+            to="/bidding"
+            className={({ isActive }) =>
+              `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                isActive
+                  ? "bg-white text-slate-900"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+              }`
+            }
+          >
+            <svg
+              className="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+            </svg>
+            Ad Bidding
+          </NavLink>
         </nav>
 
         {/* Player Link */}

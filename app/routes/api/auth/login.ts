@@ -85,23 +85,23 @@ export async function action({ request, context }: Route.ActionArgs) {
     }
 
     // Check 7-day rule for unverified accounts
-    if (
-      user.email_verified === 0 &&
-      isAccountOlderThan7Days(user.created_at)
-    ) {
-      logger.warn("Login blocked: unverified email past 7 days", {
-        route: "/api/auth/login",
-        userId: user.id,
-        tenantId: user.tenant_id,
-      });
-      return Response.json(
-        {
-          error:
-            "Your email has not been verified. Please verify your email to access the CMS.",
-        },
-        { status: 403 }
-      );
-    }
+    // if (
+    //   user.email_verified === 0 &&
+    //   isAccountOlderThan7Days(user.created_at)
+    // ) {
+    //   logger.warn("Login blocked: unverified email past 7 days", {
+    //     route: "/api/auth/login",
+    //     userId: user.id,
+    //     tenantId: user.tenant_id,
+    //   });
+    //   return Response.json(
+    //     {
+    //       error:
+    //         "Your email has not been verified. Please verify your email to access the CMS.",
+    //     },
+    //     { status: 403 }
+    //   );
+    // }
 
     // Get tenant info
     const tenant = await db

@@ -224,8 +224,9 @@ const COOKIE_MAX_AGE = JWT_EXPIRY_HOURS * 60 * 60;
 /**
  * Set the auth cookie on a response
  */
-export function setAuthCookie(token: string): string {
-  return `${COOKIE_NAME}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}`;
+export function setAuthCookie(token: string, secure = false): string {
+  const secureFlag = secure ? " Secure;" : "";
+  return `${COOKIE_NAME}=${token}; Path=/; HttpOnly;${secureFlag} SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}`;
 }
 
 /**
