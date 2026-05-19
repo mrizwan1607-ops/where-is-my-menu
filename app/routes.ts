@@ -35,6 +35,10 @@ export default [
     route("cms/playlists", "routes/cms/playlists.tsx"),
     route("cms/playlists/:id", "routes/cms/playlists.$id.tsx"),
     route("cms/screens", "routes/cms/screens.tsx"),
+    route("cms/billboards", "routes/cms/billboards.tsx"),
+    route("cms/billboards/create", "routes/cms/billboards.create.tsx"),
+    route("cms/billboards/:id/edit", "routes/cms/billboards.$id.edit.tsx"),
+    route("cms/billboards/:id", "routes/cms/billboards.$id.tsx"),
     route("cms/pair", "routes/cms/pair.tsx"),
   ]),
 
